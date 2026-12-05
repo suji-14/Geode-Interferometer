@@ -82,11 +82,12 @@
         <div class="objective-bar"><span>OBJECTIVE</span><strong id="objective-text">Match the two splitter phases to cancel the first ripple.</strong></div>
 
         <div class="optics-console" aria-label="Interferometer controls">
-          <section class="facet-control" data-splitter-control="upper" aria-label="Upper wave splitter controls">
+          <section class="facet-control" data-splitter-control="upper" aria-label="Upper wave splitter and barrier controls">
             <div class="facet-heading"><span class="facet-icon" aria-hidden="true">◇</span><span>UPPER SPLITTER<small>ARM A · <span id="upper-angle">0°</span></small></span></div>
             <div class="facet-buttons">
               <button type="button" data-rotate="upper:-15" aria-label="Rotate upper splitter counterclockwise 15 degrees">−15°</button>
               <button type="button" data-phase="upper" id="upper-phase" aria-label="Toggle upper splitter phase">Φ 0°</button>
+              <button class="barrier-button" type="button" data-barrier="upper" aria-label="Cycle upper barrier color"><span class="barrier-swatch" aria-hidden="true"></span><span id="upper-barrier">AMBER</span></button>
               <button type="button" data-rotate="upper:15" aria-label="Rotate upper splitter clockwise 15 degrees">+15°</button>
             </div>
           </section>
@@ -98,16 +99,17 @@
             </div>
             <span class="output-value" id="output-value">0% COHERENCE</span>
           </div>
-          <section class="facet-control facet-control-lower" data-splitter-control="lower" aria-label="Lower wave splitter controls">
+          <section class="facet-control facet-control-lower" data-splitter-control="lower" aria-label="Lower wave splitter and barrier controls">
             <div class="facet-heading"><span class="facet-icon" aria-hidden="true">◇</span><span>LOWER SPLITTER<small>ARM B · <span id="lower-angle">0°</span></small></span></div>
             <div class="facet-buttons">
               <button type="button" data-rotate="lower:-15" aria-label="Rotate lower splitter counterclockwise 15 degrees">−15°</button>
               <button type="button" data-phase="lower" id="lower-phase" aria-label="Toggle lower splitter phase">Φ 180°</button>
+              <button class="barrier-button" type="button" data-barrier="lower" aria-label="Cycle lower barrier color"><span class="barrier-swatch" aria-hidden="true"></span><span id="lower-barrier">CYAN</span></button>
               <button type="button" data-rotate="lower:15" aria-label="Rotate lower splitter clockwise 15 degrees">+15°</button>
             </div>
           </section>
         </div>
-        <p class="optics-hint"><span class="hint-gem">✧</span> 1 / 2 SELECT SPLITTER <span>·</span> ← / → ROTATE <span>·</span> SPACE FLIPS PHASE <span>·</span> DRAG WITH MOUSE</p>
+        <p class="optics-hint"><span class="hint-gem">✧</span> 1 / 2 SELECT <span>·</span> ← / → ROTATE <span>·</span> SPACE PHASE <span>·</span> C CYCLE BARRIER <span>·</span> DRAG WITH MOUSE</p>
 
         <div class="canvas-wrap">
           <canvas id="game-canvas" aria-label="Interferometer simulation. Drag the two crystal splitters, rotate their facets, and tune phase to combine the waves." tabindex="0"></canvas>
@@ -115,11 +117,11 @@
             <div class="overlay-card">
               <span class="overlay-kicker"><span class="live-dot"></span> AN UNMAPPED SIGNAL</span>
               <h2>Something is<br><span>resonating below.</span></h2>
-              <p>Two waves meet at the geode. Align both crystal splitters, then tune their phase to turn destructive ripples into a constructive signal.</p>
+              <p>Match each channel's barrier to its wave color, align both crystal splitters, then tune their phase to turn destructive ripples into a constructive signal.</p>
               <button class="primary-button" id="start-button" type="button">
                 <span>Start calibration</span><span class="button-arrow" aria-hidden="true">→</span>
               </button>
-              <span class="control-hint"><kbd>1</kbd> / <kbd>2</kbd> SELECT <span class="hint-divider">·</span> <kbd>←</kbd> <kbd>→</kbd> ROTATE <span class="hint-divider">·</span> <kbd>SPACE</kbd> FLIP PHASE</span>
+              <span class="control-hint"><kbd>1</kbd> / <kbd>2</kbd> SELECT <span class="hint-divider">·</span> <kbd>←</kbd> <kbd>→</kbd> ROTATE <span class="hint-divider">·</span> <kbd>SPACE</kbd> PHASE <span class="hint-divider">·</span> <kbd>C</kbd> BARRIER</span>
             </div>
             <div class="overlay-coordinate">DEPTH 1,240 M <span>·</span> TEMP 4.2°C</div>
           </div>
@@ -168,8 +170,8 @@
       <p class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION NOTES</p>
       <h2 id="guide-title">Field guide</h2>
       <p class="guide-intro">Two coherent waves travel separate quartz channels before meeting at the detector.</p>
-      <div class="guide-step"><span class="step-number">01</span><div><strong>Seat and select both splitters</strong><p>Drag a facet into its socket, or press <kbd>1</kbd> / <kbd>2</kbd> to select an arm.</p></div></div>
-      <div class="guide-step"><span class="step-number">02</span><div><strong>Steer the incoming waves</strong><p>Use the ±15° buttons or arrow keys to align each facet. Rotation changes the outgoing beam direction.</p></div></div>
+      <div class="guide-step"><span class="step-number">01</span><div><strong>Match the barrier colors</strong><p>Cycle each channel's filter with its color button or press <kbd>C</kbd>. A mismatched barrier blocks the wave.</p></div></div>
+      <div class="guide-step"><span class="step-number">02</span><div><strong>Seat and steer both splitters</strong><p>Drag a facet into its socket, or use <kbd>1</kbd> / <kbd>2</kbd> and the arrow keys to align it.</p></div></div>
       <div class="guide-step"><span class="step-number">03</span><div><strong>Match their phase</strong><p>Toggle Φ or press Space so the waves arrive in phase. Hold a strong signal to cancel the ripple.</p></div></div>
       <div class="guide-step"><span class="step-number">04</span><div><strong>Watch the expedition HUD</strong><p>Track level progress, cancelled ripples, remaining attempts, timer, pause, and sound.</p></div></div>
       <form method="dialog"><button class="guide-done">Back to the cavern <span aria-hidden="true">→</span></button></form>

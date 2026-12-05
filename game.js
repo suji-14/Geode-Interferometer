@@ -38,12 +38,17 @@
   const outputFill = document.querySelector("#output-fill");
   const outputTrack = document.querySelector(".output-track");
   const outputValue = document.querySelector("#output-value");
-  const splitterButtons = document.querySelectorAll("[data-rotate], [data-phase]");
+  const splitterButtons = document.querySelectorAll("[data-rotate], [data-phase], [data-barrier]");
   const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  const barrierColors = [
+    { name: "CYAN", color: "#77efe3" },
+    { name: "VIOLET", color: "#ba91ff" },
+    { name: "AMBER", color: "#ffc46b" },
+  ];
   const levels = [
-    { targetAngles: [0, 0], objective: "Match both phases to cancel the first ripple." },
-    { targetAngles: [15, -15], objective: "Steer both splitters onto the shifted channel." },
-    { targetAngles: [-15, 15], objective: "Reverse the beam direction and align the final ripple." },
+    { targetAngles: [0, 0], targetColors: [0, 1], objective: "Match each barrier color, then tune the splitter phases." },
+    { targetAngles: [15, -15], targetColors: [2, 0], objective: "Filter both waves, then steer the splitters onto the shifted channel." },
+    { targetAngles: [-15, 15], targetColors: [1, 2], objective: "Match the final filters and reverse both beam directions." },
   ];
 
   const palette = {
@@ -51,7 +56,6 @@
     violet: "#b69aff",
     lavender: "#8d7be0",
     blue: "#68b9e8",
-    pale: "#e5e2ff",
   };
   const shards = [
     { x: 165, y: 164, phase: 0.3 },
@@ -67,11 +71,16 @@
     upper: { x: 420, y: 198, homeX: 420, homeY: 198, angle: 0, targetAngle: 0, phase: 0, targetPhase: 0, lastCollision: -10 },
     lower: { x: 540, y: 342, homeX: 540, homeY: 342, angle: 0, targetAngle: 0, phase: Math.PI, targetPhase: 0, lastCollision: -10 },
   };
+  const barriers = {
+    upper: { colorIndex: 2, targetColor: 0, lastCollision: -10 },
+    lower: { colorIndex: 0, targetColor: 1, lastCollision: -10 },
+  };
   const arms = [
     {
       id: "upper",
       splitter: "upper",
       splitterIndex: 4,
+      barrierIndex: 6,
       hue: "#8cefe9",
       points: [[70, 270], [170, 270], [244, 198], [330, 198], [420, 198], [520, 198], [650, 198], [758, 198], [824, 270], [890, 270]],
     },
@@ -79,6 +88,7 @@
       id: "lower",
       splitter: "lower",
       splitterIndex: 4,
+      barrierIndex: 5,
       hue: "#c5a1ff",
       points: [[70, 270], [170, 270], [244, 342], [330, 342], [540, 342], [640, 342], [752, 342], [824, 270], [890, 270]],
     },
@@ -396,9 +406,18 @@
       .reduce((distance, segment) => distance + segment.length, 0);
     const offset = Math.hypot(splitter.x - splitter.homeX, splitter.y - splitter.homeY);
     const contact = Math.max(0, 1 - offset / 38);
-    const amplitude = contact * Math.max(0, Math.cos(angleError));
+    const facetAmplitude = contact * Math.max(0, Math.cos(angleError));
+    const barrier = barriers[arm.id];
+    const barrierPass = barrier.colorIndex === barrier.targetColor;
+    const amplitude = facetAmplitude * (barrierPass ? 1 : .06);
     const phase = normalizeAngle(splitter.phase - splitter.targetPhase + offset * .035 + angleError * .85);
-    return { path, splitDistance, offset, contact, amplitude, phase, angleError, splitter };
+    const barrierDistance = path.segments
+      .slice(0, arm.barrierIndex)
+      .reduce((distance, segment) => distance + segment.length, 0);
+    return {
+      path, splitDistance, barrierDistance, offset, contact, facetAmplitude,
+      amplitude, phase, angleError, splitter, barrier, barrierPass,
+    };
   }
 
   function measureInterference() {
@@ -409,14 +428,15 @@
       + 2 * upper.amplitude * lower.amplitude * Math.cos(phaseDifference)
     ) / 4));
     let label = "CONSTRUCTIVE INTERFERENCE";
-    if (upper.contact < .78 || lower.contact < .78) label = "SPLITTER OUT OF CHANNEL";
+    if (!upper.barrierPass || !lower.barrierPass) label = "BARRIER COLOR BLOCKED";
+    else if (upper.contact < .78 || lower.contact < .78) label = "SPLITTER OUT OF CHANNEL";
     else if (Math.abs(upper.angleError) > .14 || Math.abs(lower.angleError) > .14) label = "BEAM DIRECTION DRIFT";
     else if (intensity < .12) label = "DESTRUCTIVE RIPPLE";
     else if (intensity < .88) label = "PARTIAL INTERFERENCE";
     return { upper, lower, phaseDifference, intensity, label };
   }
 
-  function drawOpticalChannel(path, color) {
+  function drawOpticalChannel(path, color, time) {
     ctx.save();
     ctx.beginPath();
     path.points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
@@ -434,20 +454,25 @@
     ctx.stroke();
     ctx.globalAlpha = .34;
     ctx.setLineDash([2, 12]);
-    ctx.lineDashOffset = -performance.now() * .025;
+    ctx.lineDashOffset = -time * 12;
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
   }
 
   function drawArmWave(arm, geometry, time) {
-    const { path, splitDistance, amplitude, phase, contact } = geometry;
+    const { path, splitDistance, barrierDistance, amplitude, facetAmplitude, phase, contact } = geometry;
     ctx.save();
     ctx.beginPath();
     for (let distance = 0; distance <= path.length; distance += 5) {
       const point = pointOnPath(path, distance);
       const afterSplitter = distance > splitDistance;
-      const waveAmplitude = afterSplitter ? Math.max(.12, amplitude) : .52;
+      const afterBarrier = distance > barrierDistance;
+      const waveAmplitude = afterBarrier
+        ? Math.max(.035, amplitude)
+        : afterSplitter
+          ? Math.max(.12, facetAmplitude)
+          : .52;
       const wavePhase = afterSplitter ? phase : 0;
       const displacement = Math.sin(distance * .085 - time * 5.2 + wavePhase) * 4.2 * waveAmplitude;
       const x = point.x - point.ty * displacement;
@@ -466,12 +491,18 @@
     for (let offset = 0; offset < path.length; offset += 215) {
       const distance = (time * 145 + offset) % path.length;
       const point = pointOnPath(path, distance);
+      const afterBarrier = distance > barrierDistance;
       const afterSplitter = distance > splitDistance;
-      const visibility = afterSplitter ? Math.max(.08, amplitude) : .75;
+      const visibility = afterBarrier
+        ? Math.max(.03, amplitude)
+        : afterSplitter
+          ? facetAmplitude
+          : .75;
       const pulse = .5 + Math.sin(time * 4 + offset * .02) * .5;
       if (Math.abs(distance - splitDistance) < 3.5 && contact > .2) {
         geometry.splitter.lastCollision = time;
       }
+      if (Math.abs(distance - barrierDistance) < 3.5) geometry.barrier.lastCollision = time;
       ctx.save();
       ctx.globalAlpha = visibility * (.55 + pulse * .45);
       ctx.beginPath();
@@ -482,6 +513,60 @@
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  function drawBarrier(arm, geometry, time) {
+    const point = pointOnPath(geometry.path, geometry.barrierDistance);
+    const barrier = geometry.barrier;
+    const color = barrierColors[barrier.colorIndex].color;
+    const flash = Math.exp(-Math.max(0, time - barrier.lastCollision) * 5);
+    const blocked = !geometry.barrierPass;
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.rotate(Math.atan2(point.ty, point.tx));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = blocked ? 3 : 2;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 7 + flash * 15;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(0, 13);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-5, -12);
+    ctx.lineTo(0, -7);
+    ctx.lineTo(5, -12);
+    ctx.moveTo(-5, 12);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(5, 12);
+    ctx.stroke();
+    if (blocked) {
+      ctx.strokeStyle = `rgba(255, 139, 158, ${.78 + flash * .22})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-5, -5);
+      ctx.lineTo(5, 5);
+      ctx.moveTo(5, -5);
+      ctx.lineTo(-5, 5);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 4 + flash * 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#f4ffff";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 9;
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = .8;
+    ctx.font = "6px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`${barrierColors[barrier.colorIndex].name} FILTER`, point.x, point.y - 17);
+    ctx.restore();
   }
 
   function drawEmitter(time) {
@@ -595,8 +680,14 @@
   function drawInterferometer(time) {
     const measurement = measureInterference();
     const geometryById = { upper: measurement.upper, lower: measurement.lower };
-    arms.forEach((arm) => drawOpticalChannel(geometryById[arm.id].path, arm.hue));
-    arms.forEach((arm) => drawArmWave(arm, geometryById[arm.id], time));
+    arms.forEach((arm, index) => {
+      arm.hue = barrierColors[levels[currentLevel].targetColors[index]].color;
+      drawOpticalChannel(geometryById[arm.id].path, arm.hue, time);
+    });
+    arms.forEach((arm) => {
+      drawArmWave(arm, geometryById[arm.id], time);
+      drawBarrier(arm, geometryById[arm.id], time);
+    });
     drawEmitter(time);
     drawSplitter("upper", time);
     drawSplitter("lower", time);
@@ -612,6 +703,13 @@
       phaseButton.textContent = `Φ ${degrees}°`;
       phaseButton.setAttribute("aria-pressed", String(Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1));
       document.querySelector(`[data-splitter-control="${id}"]`).classList.toggle("is-selected", selectedSplitter === id);
+      const barrier = barriers[id];
+      const barrierColor = barrierColors[barrier.colorIndex];
+      const barrierButton = document.querySelector(`[data-barrier="${id}"]`);
+      document.querySelector(`#${id}-barrier`).textContent = barrierColor.name;
+      barrierButton.style.setProperty("--barrier-color", barrierColor.color);
+      barrierButton.setAttribute("aria-pressed", String(barrier.colorIndex === barrier.targetColor));
+      barrierButton.setAttribute("aria-label", `Cycle ${id} barrier color; current ${barrierColor.name}`);
     });
   }
 
@@ -623,7 +721,8 @@
     const phased = Math.abs(normalizeAngle(upper.splitter.phase - upper.splitter.targetPhase)) < .22
       && Math.abs(normalizeAngle(lower.splitter.phase - lower.splitter.targetPhase)) < .22
       && Math.abs(phaseDifference) < .22;
-    const isLocked = positioned && aimed && phased && intensity > .92;
+    const filtersMatched = upper.barrierPass && lower.barrierPass;
+    const isLocked = positioned && aimed && phased && filtersMatched && intensity > .92;
 
     if (state === "playing" && isLocked) lockedFor += delta;
     else lockedFor = 0;
@@ -644,7 +743,7 @@
     if (label !== lastInterferenceState) {
       interferenceStatus.textContent = label;
       interferenceReadout.classList.toggle("is-constructive", intensity > .88);
-      interferenceReadout.classList.toggle("is-misaligned", label.includes("MISALIGNED") || label.includes("DRIFT") || label.includes("CHANNEL"));
+      interferenceReadout.classList.toggle("is-misaligned", label.includes("MISALIGNED") || label.includes("DRIFT") || label.includes("CHANNEL") || label.includes("BARRIER"));
       lastInterferenceState = label;
     }
 
@@ -817,6 +916,10 @@
       splitter.phase = id === "upper" ? 0 : Math.PI;
       splitter.targetPhase = 0;
       splitter.lastCollision = simulationTime - 10;
+      const barrier = barriers[id];
+      barrier.targetColor = level.targetColors[splitterIndex];
+      barrier.colorIndex = (barrier.targetColor + barrierColors.length - 1) % barrierColors.length;
+      barrier.lastCollision = simulationTime - 10;
     });
     selectedSplitter = "upper";
     updateHud();
@@ -894,6 +997,25 @@
     const isAligned = Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1;
     updateSplitterControls();
     if (state === "playing" && wasAligned && !isAligned) recordIncorrectMove("PHASE SHIFTED OUT OF ALIGNMENT");
+    updateInterference(simulationTime, 0);
+  }
+
+  function cycleBarrier(id) {
+    if (!["ready", "playing"].includes(state)) return;
+    setSelectedSplitter(id);
+    const barrier = barriers[id];
+    const count = barrierColors.length;
+    const before = Math.min(
+      (barrier.colorIndex - barrier.targetColor + count) % count,
+      (barrier.targetColor - barrier.colorIndex + count) % count,
+    );
+    barrier.colorIndex = (barrier.colorIndex + 1) % count;
+    const after = Math.min(
+      (barrier.colorIndex - barrier.targetColor + count) % count,
+      (barrier.targetColor - barrier.colorIndex + count) % count,
+    );
+    updateSplitterControls();
+    if (state === "playing" && after > before) recordIncorrectMove("BARRIER COLOR MISMATCH");
     updateInterference(simulationTime, 0);
   }
 
@@ -1096,6 +1218,8 @@
     } else if (key === " ") {
       event.preventDefault();
       toggleSplitterPhase(selectedSplitter);
+    } else if (key === "c") {
+      cycleBarrier(selectedSplitter);
     }
   });
   window.addEventListener("blur", finishSplitterDrag);
@@ -1116,6 +1240,10 @@
     } else if (button.dataset.phase) {
       button.addEventListener("click", () => {
         toggleSplitterPhase(button.dataset.phase);
+      });
+    } else if (button.dataset.barrier) {
+      button.addEventListener("click", () => {
+        cycleBarrier(button.dataset.barrier);
       });
     }
   });

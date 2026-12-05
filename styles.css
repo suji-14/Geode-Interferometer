@@ -118,6 +118,8 @@ h1 span { color: #c0adff; font-weight: 400; }
 .facet-buttons button:hover, .facet-buttons button:focus-visible { border-color: rgba(116, 238, 225, .7); background: rgba(116, 238, 225, .11); color: #e8fffc; }
 .facet-buttons button[data-phase] { min-width: 47px; color: var(--cyan); }
 .facet-control-lower .facet-buttons button[data-phase] { color: #c4a4ff; }
+.facet-buttons button.barrier-button { display: flex; min-width: 60px; align-items: center; justify-content: center; gap: 4px; color: var(--barrier-color, #d6b4ff); }
+.barrier-swatch { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--barrier-color, #d6b4ff); box-shadow: 0 0 7px var(--barrier-color, #d6b4ff); }
 .interference-readout { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 3px 8px; border: 1px solid rgba(116, 238, 225, .16); border-radius: 5px; background: rgba(10, 24, 37, .56); text-align: center; }
 .interference-readout .readout-label { margin: 0; font-size: 7px; }
 .interference-readout strong { overflow: hidden; color: #e7b6ff; font: 8px "DM Mono", monospace; letter-spacing: .04em; text-overflow: ellipsis; white-space: nowrap; }
@@ -221,6 +223,8 @@ kbd { display: inline-grid; min-width: 15px; height: 16px; margin: 0 1px; place-
   .facet-buttons { gap: 2px; }
   .facet-buttons button { min-width: 29px; min-height: 25px; padding: 0 3px; font-size: 7px; }
   .facet-buttons button[data-phase] { min-width: 39px; }
+  .facet-buttons button.barrier-button { min-width: 45px; gap: 2px; }
+  .barrier-swatch { width: 5px; height: 5px; }
   .interference-readout { padding: 3px 5px; }
   .interference-readout strong { font-size: 7px; }
   .optics-hint { gap: 4px; font-size: 6px; letter-spacing: .02em; }
@@ -254,6 +258,7 @@ kbd { display: inline-grid; min-width: 15px; height: 16px; margin: 0 1px; place-
   .facet-heading { justify-content: center; }
   .facet-buttons button { flex: 1 1 0; min-width: 0; padding: 0 2px; }
   .facet-buttons button[data-phase] { min-width: 0; }
+  .facet-buttons button.barrier-button { min-width: 0; gap: 2px; }
   .optics-hint { flex-wrap: wrap; line-height: 1.5; }
   .overlay-card { padding: 12px 12px 10px; }
   .overlay-card h2 { font-size: 20px; }
