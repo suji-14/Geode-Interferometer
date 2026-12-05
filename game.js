@@ -130,6 +130,7 @@
       ],
     },
   ];
+  const armPathCache = [];
 
   const palette = {
     cyan: "#85f2e6",
@@ -482,18 +483,27 @@
     const route = levels[currentLevel].routes?.[armIndex];
     const splitterIndex = route?.splitterIndex ?? arm.splitterIndex;
     const barrierIndex = route?.barrierIndex ?? arm.barrierIndex;
-    const basePoints = route?.points ?? arm.points;
     const angleError = normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180);
-    const bend = Math.max(-118, Math.min(118, Math.tan(Math.max(-1.05, Math.min(1.05, angleError))) * 70));
-    const points = basePoints.map(([x, y], index) => {
-      if (index <= splitterIndex) return [x, y];
-      const progress = (index - splitterIndex) / (basePoints.length - 1 - splitterIndex);
-      return [x, y + bend * Math.max(0, Math.min(1, progress))];
-    });
-    const path = createPath(points);
-    const splitDistance = path.segments
-      .slice(0, splitterIndex)
-      .reduce((distance, segment) => distance + segment.length, 0);
+    let geometry = armPathCache[armIndex];
+    if (!geometry || geometry.level !== currentLevel || geometry.angleError !== angleError) {
+      const basePoints = route?.points ?? arm.points;
+      const bend = Math.max(-118, Math.min(118, Math.tan(Math.max(-1.05, Math.min(1.05, angleError))) * 70));
+      const points = basePoints.map(([x, y], index) => {
+        if (index <= splitterIndex) return [x, y];
+        const progress = (index - splitterIndex) / (basePoints.length - 1 - splitterIndex);
+        return [x, y + bend * Math.max(0, Math.min(1, progress))];
+      });
+      const path = createPath(points);
+      const splitDistance = path.segments
+        .slice(0, splitterIndex)
+        .reduce((distance, segment) => distance + segment.length, 0);
+      const barrierDistance = path.segments
+        .slice(0, barrierIndex)
+        .reduce((distance, segment) => distance + segment.length, 0);
+      geometry = { level: currentLevel, angleError, path, splitDistance, barrierDistance };
+      armPathCache[armIndex] = geometry;
+    }
+
     const offset = Math.hypot(splitter.x - splitter.homeX, splitter.y - splitter.homeY);
     const contact = Math.max(0, 1 - offset / 38);
     const facetAmplitude = contact * Math.max(0, Math.cos(angleError));
@@ -501,17 +511,20 @@
     const barrierPass = barrier.colorIndex === barrier.targetColor;
     const amplitude = facetAmplitude * (barrierPass ? 1 : .06);
     const phase = normalizeAngle(splitter.phase - splitter.targetPhase + offset * .035 + angleError * .85);
-    const barrierDistance = path.segments
-      .slice(0, barrierIndex)
-      .reduce((distance, segment) => distance + segment.length, 0);
-    return {
-      path, splitDistance, barrierDistance, offset, contact, facetAmplitude,
-      amplitude, phase, angleError, splitter, barrier, barrierPass,
-    };
+    geometry.offset = offset;
+    geometry.contact = contact;
+    geometry.facetAmplitude = facetAmplitude;
+    geometry.amplitude = amplitude;
+    geometry.phase = phase;
+    geometry.splitter = splitter;
+    geometry.barrier = barrier;
+    geometry.barrierPass = barrierPass;
+    return geometry;
   }
 
   function measureInterference() {
-    const [upper, lower] = arms.map((arm, index) => getArmGeometry(arm, index));
+    const upper = getArmGeometry(arms[0], 0);
+    const lower = getArmGeometry(arms[1], 1);
     const phaseDifference = normalizeAngle(upper.phase - lower.phase);
     const intensity = Math.max(0, Math.min(1, (
       upper.amplitude ** 2 + lower.amplitude ** 2
@@ -767,16 +780,16 @@
     ctx.fillText("INTERFERENCE DETECTOR", 875, 252);
   }
 
-  function drawInterferometer(time) {
-    const measurement = measureInterference();
-    const geometryById = { upper: measurement.upper, lower: measurement.lower };
+  function drawInterferometer(time, measurement) {
     arms.forEach((arm, index) => {
+      const geometry = index === 0 ? measurement.upper : measurement.lower;
       arm.hue = barrierColors[levels[currentLevel].targetColors[index]].color;
-      drawOpticalChannel(geometryById[arm.id].path, arm.hue, time);
+      drawOpticalChannel(geometry.path, arm.hue, time);
     });
-    arms.forEach((arm) => {
-      drawArmWave(arm, geometryById[arm.id], time);
-      drawBarrier(arm, geometryById[arm.id], time);
+    arms.forEach((arm, index) => {
+      const geometry = index === 0 ? measurement.upper : measurement.lower;
+      drawArmWave(arm, geometry, time);
+      drawBarrier(arm, geometry, time);
     });
     drawEmitter(time);
     drawSplitter("upper", time);
@@ -850,7 +863,7 @@
     signalBars.classList.toggle("is-active", state !== "ready" && percent > 0);
 
     if (state === "playing" && lockedFor >= 1.6) completeLevel();
-    return { ...measurement, isLocked };
+    return measurement;
   }
 
   function drawGeode(time) {
@@ -1034,10 +1047,10 @@
     }
   }
 
-  function draw(time) {
+  function draw(time, measurement) {
     if (!ctx || !canvas.width) return;
     drawBackground(time);
-    drawInterferometer(time);
+    drawInterferometer(time, measurement || measureInterference());
     drawGeode(time);
     drawShards(time);
     drawVisualEffects(time);
@@ -1227,6 +1240,7 @@
     pauseOverlay.classList.remove("is-hidden");
     runStatus.textContent = "EXPEDITION PAUSED";
     updatePauseButton();
+    updateInterference(simulationTime, 0);
   }
 
   function resumeGame() {
@@ -1235,6 +1249,7 @@
     pauseOverlay.classList.add("is-hidden");
     runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} · WAVES IN MOTION`;
     updatePauseButton();
+    updateInterference(simulationTime, 0);
   }
 
   function failGame() {
@@ -1282,12 +1297,14 @@
       completeOverlay.classList.remove("is-hidden");
       runStatus.textContent = "ALL RIPPLES CANCELLED";
       updatePauseButton();
+      updateInterference(simulationTime, 0);
       return;
     }
     state = "transition";
     levelTransitionAt = simulationTime + 2.3;
     runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} COMPLETE`;
     updatePauseButton();
+    updateInterference(simulationTime, 0);
   }
 
   function advanceLevel() {
@@ -1339,6 +1356,7 @@
     pauseOverlay.classList.add("is-hidden");
     failureOverlay.classList.add("is-hidden");
     toastElement.classList.remove("is-visible", "is-error", "is-success");
+    toastElement.textContent = "";
     window.clearTimeout(toastTimeout);
     updatePauseButton();
     updateInterference(simulationTime, 0);
@@ -1360,9 +1378,11 @@
       elapsed += delta;
       updateTimer();
     }
-    if (state === "transition" && simulationTime >= levelTransitionAt) advanceLevel();
-    updateInterference(simulationTime, delta);
-    draw(simulationTime);
+    if (!["paused", "complete", "failed"].includes(state)) {
+      if (state === "transition" && simulationTime >= levelTransitionAt) advanceLevel();
+      const measurement = updateInterference(simulationTime, delta);
+      draw(simulationTime, measurement);
+    }
     requestAnimationFrame(gameLoop);
   }
 
