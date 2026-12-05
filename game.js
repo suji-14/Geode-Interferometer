@@ -51,6 +51,7 @@
   const outputValue = document.querySelector("#output-value");
   const splitterButtons = document.querySelectorAll("[data-rotate], [data-phase], [data-barrier]");
   const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const barrierColors = [
     { name: "CYAN", color: "#77efe3" },
     { name: "VIOLET", color: "#ba91ff" },
@@ -197,6 +198,7 @@
   let soundEnabled = true;
   let resizeObserver;
   let particles = [];
+  let visualEffects = [];
 
   function makeParticles() {
     let seed = 814;
@@ -972,12 +974,73 @@
     });
   }
 
+  function emitBurst(x, y, color, count = 18, strength = 1) {
+    if (reducedMotion) return;
+    const duration = .62;
+    visualEffects.push({ type: "ring", x, y, color, start: simulationTime, duration, strength });
+    for (let index = 0; index < count; index++) {
+      const angle = (index / count) * Math.PI * 2 + simulationTime * .4;
+      visualEffects.push({
+        type: "spark",
+        x,
+        y,
+        color,
+        start: simulationTime,
+        duration: .42 + (index % 4) * .07,
+        angle,
+        speed: (28 + (index % 5) * 9) * strength,
+        size: 1.4 + (index % 3) * .55,
+      });
+    }
+    if (visualEffects.length > 240) visualEffects.splice(0, visualEffects.length - 240);
+  }
+
+  function drawVisualEffects(time) {
+    for (let index = visualEffects.length - 1; index >= 0; index--) {
+      const effect = visualEffects[index];
+      const progress = (time - effect.start) / effect.duration;
+      if (progress >= 1) {
+        visualEffects.splice(index, 1);
+        continue;
+      }
+      if (progress < 0) continue;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = effect.color;
+      ctx.fillStyle = effect.color;
+      ctx.shadowColor = effect.color;
+      ctx.shadowBlur = 12 * (1 - progress);
+      if (effect.type === "ring") {
+        ctx.beginPath();
+        ctx.arc(effect.x, effect.y, 8 + progress * 76 * effect.strength, 0, Math.PI * 2);
+        ctx.lineWidth = 2 * (1 - progress) + .4;
+        ctx.stroke();
+      } else {
+        const distance = effect.speed * progress;
+        const x = effect.x + Math.cos(effect.angle) * distance;
+        const y = effect.y + Math.sin(effect.angle) * distance + progress * progress * 12;
+        const size = effect.size * (1 - progress * .45);
+        ctx.beginPath();
+        ctx.moveTo(x, y - size);
+        ctx.lineTo(x + size * .55, y);
+        ctx.lineTo(x, y + size);
+        ctx.lineTo(x - size * .55, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   function draw(time) {
     if (!ctx || !canvas.width) return;
     drawBackground(time);
     drawInterferometer(time);
     drawGeode(time);
     drawShards(time);
+    drawVisualEffects(time);
   }
 
   function updateHud() {
@@ -1040,20 +1103,30 @@
     if (!soundEnabled || !AudioContextConstructor) return;
     if (!audioContext) audioContext = new AudioContextConstructor();
     if (audioContext.state === "suspended") audioContext.resume();
+    const patterns = {
+      start: { type: "sine", volume: .018, notes: [[392, 0], [587, .12]] },
+      tune: { type: "sine", volume: .012, notes: [[440, 0], [660, .06]] },
+      success: { type: "sine", volume: .02, notes: [[523, 0], [659, .1], [784, .2]] },
+      error: { type: "triangle", volume: .018, notes: [[196, 0], [147, .1]] },
+      complete: { type: "sine", volume: .022, notes: [[392, 0], [494, .1], [587, .2], [784, .32], [988, .44]] },
+    };
+    const pattern = patterns[kind];
+    if (!pattern) return;
     const now = audioContext.currentTime;
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    const success = kind === "success";
-    oscillator.type = success ? "sine" : "triangle";
-    oscillator.frequency.setValueAtTime(success ? 660 : 175, now);
-    if (success) oscillator.frequency.exponentialRampToValueAtTime(990, now + .18);
-    gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(success ? .045 : .025, now + .025);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .28);
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start(now);
-    oscillator.stop(now + .3);
+    pattern.notes.forEach(([frequency, offset]) => {
+      const start = now + offset;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = pattern.type;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(pattern.volume, start + .015);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + .2);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + .21);
+    });
   }
 
   function setSelectedSplitter(id) {
@@ -1065,6 +1138,7 @@
     if (state !== "playing") return;
     attemptsRemaining = Math.max(0, attemptsRemaining - 1);
     updateHud();
+    emitBurst(splitters[selectedSplitter].x, splitters[selectedSplitter].y, "#ff9ab3", 14, .7);
     playSignalTone("error");
     showToast(`${message} · ${attemptsRemaining} ATTEMPT${attemptsRemaining === 1 ? "" : "S"} LEFT`, "error");
     if (attemptsRemaining === 0) failGame();
@@ -1079,6 +1153,10 @@
     const after = Math.abs(normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180));
     updateSplitterControls();
     if (state === "playing" && after > before + .001) recordIncorrectMove("WRONG FACET DIRECTION");
+    if (state === "playing" && after < .001) {
+      emitBurst(splitter.x, splitter.y, id === "upper" ? palette.cyan : palette.violet, 12, .55);
+      playSignalTone("tune");
+    }
     updateInterference(simulationTime, 0);
   }
 
@@ -1091,6 +1169,10 @@
     const isAligned = Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1;
     updateSplitterControls();
     if (state === "playing" && wasAligned && !isAligned) recordIncorrectMove("PHASE SHIFTED OUT OF ALIGNMENT");
+    if (state === "playing" && isAligned) {
+      emitBurst(splitter.x, splitter.y, id === "upper" ? palette.cyan : palette.violet, 12, .55);
+      playSignalTone("tune");
+    }
     updateInterference(simulationTime, 0);
   }
 
@@ -1110,6 +1192,13 @@
     );
     updateSplitterControls();
     if (state === "playing" && after > before) recordIncorrectMove("BARRIER COLOR MISMATCH");
+    if (state === "playing" && after === 0) {
+      const armIndex = arms.findIndex((arm) => arm.id === id);
+      const geometry = getArmGeometry(arms[armIndex], armIndex);
+      const gate = pointOnPath(geometry.path, geometry.barrierDistance);
+      emitBurst(gate.x, gate.y, barrierColors[barrier.colorIndex].color, 12, .6);
+      playSignalTone("tune");
+    }
     updateInterference(simulationTime, 0);
   }
 
@@ -1127,6 +1216,8 @@
       if (!audioContext) audioContext = new AudioContextConstructor();
       if (audioContext.state === "suspended") audioContext.resume();
     }
+    emitBurst(WIDTH / 2, HEIGHT / 2 - 7, palette.cyan, 18, .8);
+    playSignalTone("start");
     canvas.focus({ preventScroll: true });
   }
 
@@ -1178,7 +1269,10 @@
     cancelledRipples += 1;
     lockedFor = 0;
     updateHud();
-    playSignalTone("success");
+    const finalLevel = currentLevel === TOTAL_LEVELS - 1;
+    emitBurst(890, 270, "#8ff9e7", 28, 1.15);
+    emitBurst(WIDTH / 2, HEIGHT / 2 - 7, finalLevel ? "#ffc46b" : "#c4a4ff", 24, finalLevel ? 1.5 : 1);
+    playSignalTone(finalLevel ? "complete" : "success");
     showToast(`${levels[currentLevel].clearMessage} · +${awardedPoints} POINTS · +1 GEODE SHARD`, "success");
     if (cancelledRipples >= TOTAL_LEVELS) {
       finalRankElement.textContent = expeditionRank();
@@ -1227,6 +1321,7 @@
     levelStartedAt = 0;
     geodeAwakened = false;
     coreResonating = false;
+    visualEffects = [];
     simulationTime = 0;
     lastFrame = 0;
     lockedFor = 0;
