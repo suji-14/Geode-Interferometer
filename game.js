@@ -3,7 +3,7 @@
 
   const WIDTH = 960;
   const HEIGHT = 540;
-  const TOTAL_LEVELS = 3;
+  const TOTAL_LEVELS = 5;
   const MAX_ATTEMPTS = 3;
   const LEVEL_SCORE = 100;
   const ATTEMPT_BONUS = 50;
@@ -90,6 +90,44 @@
         },
       ],
     },
+    {
+      title: "ECHOING CAVERNS",
+      clearMessage: "ECHO CHANNELS ALIGNED",
+      targetAngles: [15, 15],
+      targetColors: [0, 2],
+      objective: "CYAN/AMBER filters · both splitters +15° · lower phase Φ 0°.",
+      routes: [
+        {
+          splitterIndex: 4,
+          barrierIndex: 6,
+          points: [[70, 270], [170, 270], [244, 198], [330, 198], [420, 198], [478, 198], [516, 232], [576, 232], [614, 198], [674, 198], [714, 164], [772, 164], [824, 270], [890, 270]],
+        },
+        {
+          splitterIndex: 4,
+          barrierIndex: 6,
+          points: [[70, 270], [170, 270], [244, 342], [330, 342], [540, 342], [594, 342], [634, 310], [694, 310], [734, 350], [784, 350], [824, 270], [890, 270]],
+        },
+      ],
+    },
+    {
+      title: "THE GEODE CORE",
+      clearMessage: "GEODE CORE STABILIZED",
+      targetAngles: [-15, -15],
+      targetColors: [2, 1],
+      objective: "Guide AMBER/VIOLET waves to the core; both splitters −15°, lower phase Φ 0°.",
+      routes: [
+        {
+          splitterIndex: 4,
+          barrierIndex: 7,
+          points: [[70, 270], [170, 270], [244, 198], [330, 198], [420, 198], [482, 198], [520, 220], [570, 220], [610, 185], [660, 185], [700, 222], [750, 222], [790, 270], [840, 270], [890, 270]],
+        },
+        {
+          splitterIndex: 4,
+          barrierIndex: 6,
+          points: [[70, 270], [170, 270], [244, 342], [330, 342], [540, 342], [590, 342], [630, 312], [680, 312], [720, 350], [770, 350], [810, 310], [840, 270], [890, 270]],
+        },
+      ],
+    },
   ];
 
   const palette = {
@@ -144,6 +182,7 @@
   let elapsed = 0;
   let levelStartedAt = 0;
   let geodeAwakened = false;
+  let coreResonating = false;
   let simulationTime = 0;
   let lastFrame = 0;
   let draggingSplitter = null;
@@ -818,6 +857,7 @@
     const pulse = .5 + Math.sin(time * 1.2) * .5;
     const radius = 72 + Math.sin(time * .6) * 2;
     const awakening = geodeAwakened ? 1 : 0;
+    const coreCharge = coreResonating ? 1 : currentLevel === TOTAL_LEVELS - 1 ? .35 : 0;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -832,8 +872,8 @@
     ctx.restore();
 
     const halo = ctx.createRadialGradient(cx, cy, 5, cx, cy, 136);
-    halo.addColorStop(0, `rgba(134, 110, 231, ${.22 + pulse * .07 + awakening * .1})`);
-    halo.addColorStop(.35, `rgba(91, 159, 217, ${.11 + pulse * .035 + awakening * .06})`);
+    halo.addColorStop(0, `rgba(134, 110, 231, ${.22 + pulse * .07 + awakening * .1 + coreCharge * .15})`);
+    halo.addColorStop(.35, `rgba(91, 159, 217, ${.11 + pulse * .035 + awakening * .06 + coreCharge * .08})`);
     halo.addColorStop(1, "rgba(40, 61, 110, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -856,7 +896,7 @@
     body.addColorStop(1, "#2c476a");
     ctx.fillStyle = body;
     ctx.shadowColor = "#8c91ff";
-    ctx.shadowBlur = 18 + pulse * 8 + awakening * 16;
+    ctx.shadowBlur = 18 + pulse * 8 + awakening * 16 + coreCharge * 18;
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.strokeStyle = `rgba(223, 229, 255, ${.54 + pulse * .16})`;
@@ -885,9 +925,9 @@
     });
     ctx.beginPath();
     ctx.arc(5, -12, 8 + pulse * 2, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(214, 251, 255, ${.6 + pulse * .3 + awakening * .1})`;
+    ctx.fillStyle = `rgba(214, 251, 255, ${.6 + pulse * .24 + awakening * .06 + coreCharge * .1})`;
     ctx.shadowColor = palette.cyan;
-    ctx.shadowBlur = 18 + awakening * 14;
+    ctx.shadowBlur = 18 + awakening * 14 + coreCharge * 20;
     ctx.fill();
     ctx.restore();
 
@@ -1126,14 +1166,15 @@
   }
 
   function expeditionRank() {
-    if (score >= 900) return "GEODE KEEPER";
-    if (score >= 600) return "RESONANCE SEEKER";
+    if (score >= 1500) return "GEODE KEEPER";
+    if (score >= 1000) return "RESONANCE SEEKER";
     return "CAVERN EXPLORER";
   }
 
   function completeLevel() {
     const awardedPoints = awardLevelReward();
     if (currentLevel === 0) geodeAwakened = true;
+    if (currentLevel === TOTAL_LEVELS - 1) coreResonating = true;
     cancelledRipples += 1;
     lockedFor = 0;
     updateHud();
@@ -1185,6 +1226,7 @@
     elapsed = 0;
     levelStartedAt = 0;
     geodeAwakened = false;
+    coreResonating = false;
     simulationTime = 0;
     lastFrame = 0;
     lockedFor = 0;
