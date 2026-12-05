@@ -87,7 +87,16 @@
           </div>
           <button class="reset-button" id="reset-button" type="button" aria-label="Restart game" title="Restart game">↻</button>
         </div>
-        <div class="objective-bar"><span>OBJECTIVE</span><strong id="objective-text">Match the two splitter phases to cancel the first ripple.</strong></div>
+        <div class="objective-bar">
+          <div class="chapter-nameplate">
+            <span id="chapter-number">CHAPTER 01</span>
+            <strong id="chapter-title">CRYSTAL AWAKENING</strong>
+          </div>
+          <div class="objective-copy">
+            <span>OBJECTIVE</span>
+            <strong id="objective-text">Match upper CYAN and lower VIOLET, then set the lower phase to Φ 0°.</strong>
+          </div>
+        </div>
 
         <div class="optics-console" aria-label="Interferometer controls">
           <section class="facet-control" data-splitter-control="upper" aria-label="Upper wave splitter and barrier controls">
@@ -123,11 +132,11 @@
           <canvas id="game-canvas" aria-label="Interferometer simulation. Drag the two crystal splitters, rotate their facets, and tune phase to combine the waves." tabindex="0"></canvas>
           <div class="canvas-overlay" id="start-overlay">
             <div class="overlay-card">
-              <span class="overlay-kicker"><span class="live-dot"></span> AN UNMAPPED SIGNAL</span>
-              <h2>Something is<br><span>resonating below.</span></h2>
-              <p>Match each channel's barrier to its wave color, align both crystal splitters, then tune their phase to turn destructive ripples into a constructive signal.</p>
+              <span class="overlay-kicker"><span class="live-dot"></span> CHAPTER 01 · CRYSTAL AWAKENING</span>
+              <h2>Wake the<br><span>first crystal.</span></h2>
+              <p>Begin with the facets centered. Match the upper barrier to CYAN and the lower to VIOLET, then set the lower phase to Φ 0° to awaken the geode.</p>
               <button class="primary-button" id="start-button" type="button">
-                <span>Start calibration</span><span class="button-arrow" aria-hidden="true">→</span>
+                <span>Begin awakening</span><span class="button-arrow" aria-hidden="true">→</span>
               </button>
               <span class="control-hint"><kbd>1</kbd> / <kbd>2</kbd> SELECT <span class="hint-divider">·</span> <kbd>←</kbd> <kbd>→</kbd> ROTATE <span class="hint-divider">·</span> <kbd>SPACE</kbd> PHASE <span class="hint-divider">·</span> <kbd>C</kbd> BARRIER</span>
             </div>

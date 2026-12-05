@@ -101,9 +101,11 @@ h1 span { color: #c0adff; font-weight: 400; }
 .stat-time .stat-value { font-size: 14px; }
 .reset-button { display: grid; width: 29px; height: 29px; place-items: center; border: 1px solid rgba(190, 179, 226, .15); border-radius: 50%; background: rgba(255,255,255,.025); color: #aaa5bd; cursor: pointer; font-size: 18px; transition: border-color .2s, color .2s, transform .35s; }
 .reset-button:hover { border-color: var(--cyan); color: var(--cyan); transform: rotate(-35deg); }
-.objective-bar { min-height: 27px; display: flex; align-items: center; gap: 9px; padding: 0 9px 7px; color: #aaa5bd; font: 8px "DM Mono", monospace; }
-.objective-bar > span { flex: 0 0 auto; color: #77738e; font-size: 7px; letter-spacing: .11em; }
-.objective-bar strong { overflow: hidden; color: #d4cee6; font-size: 8px; font-weight: 400; letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
+.objective-bar { min-height: 43px; display: grid; grid-template-columns: minmax(145px, .42fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 2px 9px 8px; color: #aaa5bd; font: 8px "DM Mono", monospace; }
+.chapter-nameplate, .objective-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.chapter-nameplate > span, .objective-copy > span { color: #77738e; font-size: 7px; letter-spacing: .11em; }
+.chapter-nameplate > strong { overflow: hidden; color: var(--cyan); font-size: 8px; font-weight: 500; letter-spacing: .08em; text-overflow: ellipsis; white-space: nowrap; }
+.objective-copy > strong { display: -webkit-box; overflow: hidden; color: #d4cee6; font-size: 8px; font-weight: 400; letter-spacing: .02em; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 .optics-console { display: grid; grid-template-columns: minmax(0, 1fr) 190px minmax(0, 1fr); align-items: stretch; gap: 10px; padding: 0 2px 6px; }
 .facet-control { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 9px; padding: 7px 9px; border: 1px solid rgba(174, 166, 222, .13); border-radius: 5px; background: linear-gradient(110deg, rgba(38, 34, 74, .53), rgba(17, 26, 48, .55)); }
@@ -222,9 +224,10 @@ kbd { display: inline-grid; min-width: 15px; height: 16px; margin: 0 1px; place-
   .stat-value { font-size: 14px; }
   .stat-total { font-size: 10px; }
   .stat-time .stat-value { font-size: 12px; }
-  .objective-bar { min-height: 24px; gap: 6px; padding: 0 3px 6px; }
-  .objective-bar > span { font-size: 6px; }
-  .objective-bar strong { font-size: 7px; }
+  .objective-bar { min-height: 39px; grid-template-columns: minmax(105px, .48fr) minmax(0, 1fr); gap: 7px; padding: 2px 3px 6px; }
+  .chapter-nameplate, .objective-copy { gap: 3px; }
+  .chapter-nameplate > span, .objective-copy > span { font-size: 6px; }
+  .chapter-nameplate > strong, .objective-copy > strong { font-size: 7px; }
   .optics-console { grid-template-columns: minmax(0, 1fr) minmax(118px, .75fr) minmax(0, 1fr); gap: 5px; }
   .facet-control { gap: 4px; padding: 6px; }
   .facet-heading { gap: 4px; font-size: 6px; letter-spacing: 0; }
@@ -275,7 +278,9 @@ kbd { display: inline-grid; min-width: 15px; height: 16px; margin: 0 1px; place-
   .overlay-card h2 { font-size: 20px; }
   .overlay-card > p { font-size: 8px; }
   .control-hint { letter-spacing: 0; }
-  .objective-bar strong { font-size: 6px; }
+  .objective-bar { grid-template-columns: minmax(93px, .5fr) minmax(0, 1fr); gap: 5px; }
+  .chapter-nameplate > span, .objective-copy > span { font-size: 5px; }
+  .chapter-nameplate > strong, .objective-copy > strong { font-size: 6px; }
   .optics-hint { font-size: 5px; }
   .game-footer span:last-child { font-size: 5px; }
 }

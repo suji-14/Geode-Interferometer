@@ -26,6 +26,8 @@
   const guideDialog = document.querySelector("#guide-dialog");
   const toastElement = document.querySelector("#game-toast");
   const objectiveElement = document.querySelector("#objective-text");
+  const chapterNumberElement = document.querySelector("#chapter-number");
+  const chapterTitleElement = document.querySelector("#chapter-title");
   const levelElement = document.querySelector("#level-number");
   const rippleCountElement = document.querySelector("#ripple-count");
   const attemptsElement = document.querySelector("#attempt-count");
@@ -55,9 +57,27 @@
     { name: "AMBER", color: "#ffc46b" },
   ];
   const levels = [
-    { targetAngles: [0, 0], targetColors: [0, 1], objective: "Match each barrier color, then tune the splitter phases." },
-    { targetAngles: [15, -15], targetColors: [2, 0], objective: "Filter both waves, then steer the splitters onto the shifted channel." },
-    { targetAngles: [-15, 15], targetColors: [1, 2], objective: "Match the final filters and reverse both beam directions." },
+    {
+      title: "CRYSTAL AWAKENING",
+      clearMessage: "CRYSTAL AWAKENED",
+      targetAngles: [0, 0],
+      targetColors: [0, 1],
+      objective: "Match upper CYAN and lower VIOLET, then set the lower phase to Φ 0°.",
+    },
+    {
+      title: "PRISM ALIGNMENT",
+      clearMessage: "PRISM ALIGNED",
+      targetAngles: [15, -15],
+      targetColors: [2, 0],
+      objective: "AMBER/CYAN filters · +15°/−15° splitters · lower phase Φ 0°.",
+    },
+    {
+      title: "HEART RESONANCE",
+      clearMessage: "GEODE HEART RESONATING",
+      targetAngles: [-15, 15],
+      targetColors: [1, 2],
+      objective: "VIOLET/AMBER filters · −15°/+15° splitters · lower phase Φ 0°.",
+    },
   ];
 
   const palette = {
@@ -111,6 +131,7 @@
   let geodeShards = 0;
   let elapsed = 0;
   let levelStartedAt = 0;
+  let geodeAwakened = false;
   let simulationTime = 0;
   let lastFrame = 0;
   let draggingSplitter = null;
@@ -780,6 +801,7 @@
     const cy = HEIGHT / 2 - 7;
     const pulse = .5 + Math.sin(time * 1.2) * .5;
     const radius = 72 + Math.sin(time * .6) * 2;
+    const awakening = geodeAwakened ? 1 : 0;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -794,8 +816,8 @@
     ctx.restore();
 
     const halo = ctx.createRadialGradient(cx, cy, 5, cx, cy, 136);
-    halo.addColorStop(0, `rgba(134, 110, 231, ${.22 + pulse * .07})`);
-    halo.addColorStop(.35, `rgba(91, 159, 217, ${.11 + pulse * .035})`);
+    halo.addColorStop(0, `rgba(134, 110, 231, ${.22 + pulse * .07 + awakening * .1})`);
+    halo.addColorStop(.35, `rgba(91, 159, 217, ${.11 + pulse * .035 + awakening * .06})`);
     halo.addColorStop(1, "rgba(40, 61, 110, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -818,7 +840,7 @@
     body.addColorStop(1, "#2c476a");
     ctx.fillStyle = body;
     ctx.shadowColor = "#8c91ff";
-    ctx.shadowBlur = 18 + pulse * 8;
+    ctx.shadowBlur = 18 + pulse * 8 + awakening * 16;
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.strokeStyle = `rgba(223, 229, 255, ${.54 + pulse * .16})`;
@@ -847,9 +869,9 @@
     });
     ctx.beginPath();
     ctx.arc(5, -12, 8 + pulse * 2, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(214, 251, 255, ${.6 + pulse * .3})`;
+    ctx.fillStyle = `rgba(214, 251, 255, ${.6 + pulse * .3 + awakening * .1})`;
     ctx.shadowColor = palette.cyan;
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = 18 + awakening * 14;
     ctx.fill();
     ctx.restore();
 
@@ -921,6 +943,8 @@
   function loadLevel(index) {
     currentLevel = index;
     const level = levels[index];
+    chapterNumberElement.textContent = `CHAPTER 0${index + 1}`;
+    chapterTitleElement.textContent = level.title;
     objectiveElement.textContent = level.objective;
     Object.entries(splitters).forEach(([id, splitter], splitterIndex) => {
       splitter.x = splitter.homeX;
@@ -1093,11 +1117,12 @@
 
   function completeLevel() {
     const awardedPoints = awardLevelReward();
+    if (currentLevel === 0) geodeAwakened = true;
     cancelledRipples += 1;
     lockedFor = 0;
     updateHud();
     playSignalTone("success");
-    showToast(`RIPPLE ${String(cancelledRipples).padStart(2, "0")} CANCELLED · +${awardedPoints} POINTS · +1 GEODE SHARD`, "success");
+    showToast(`${levels[currentLevel].clearMessage} · +${awardedPoints} POINTS · +1 GEODE SHARD`, "success");
     if (cancelledRipples >= TOTAL_LEVELS) {
       finalRankElement.textContent = expeditionRank();
       finalScoreElement.textContent = score.toLocaleString("en-US");
@@ -1143,6 +1168,7 @@
     geodeShards = 0;
     elapsed = 0;
     levelStartedAt = 0;
+    geodeAwakened = false;
     simulationTime = 0;
     lastFrame = 0;
     lockedFor = 0;
