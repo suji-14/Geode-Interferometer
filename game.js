@@ -72,11 +72,23 @@
       objective: "AMBER/CYAN filters · +15°/−15° splitters · lower phase Φ 0°.",
     },
     {
-      title: "HEART RESONANCE",
-      clearMessage: "GEODE HEART RESONATING",
+      title: "RESONANCE LABYRINTH",
+      clearMessage: "LABYRINTH RESOLVED",
       targetAngles: [-15, 15],
       targetColors: [1, 2],
-      objective: "VIOLET/AMBER filters · −15°/+15° splitters · lower phase Φ 0°.",
+      objective: "Guide VIOLET/AMBER waves through the maze; set angles −15°/+15° and lower phase Φ 0°.",
+      routes: [
+        {
+          splitterIndex: 4,
+          barrierIndex: 7,
+          points: [[70, 270], [170, 270], [244, 198], [330, 198], [420, 198], [482, 198], [520, 158], [580, 158], [620, 198], [666, 198], [700, 238], [750, 238], [786, 198], [824, 270], [890, 270]],
+        },
+        {
+          splitterIndex: 4,
+          barrierIndex: 5,
+          points: [[70, 270], [170, 270], [244, 342], [330, 342], [540, 342], [590, 342], [626, 384], [690, 384], [726, 342], [770, 342], [802, 306], [824, 270], [890, 270]],
+        },
+      ],
     },
   ];
 
@@ -424,18 +436,22 @@
     };
   }
 
-  function getArmGeometry(arm) {
+  function getArmGeometry(arm, armIndex) {
     const splitter = splitters[arm.splitter];
+    const route = levels[currentLevel].routes?.[armIndex];
+    const splitterIndex = route?.splitterIndex ?? arm.splitterIndex;
+    const barrierIndex = route?.barrierIndex ?? arm.barrierIndex;
+    const basePoints = route?.points ?? arm.points;
     const angleError = normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180);
     const bend = Math.max(-118, Math.min(118, Math.tan(Math.max(-1.05, Math.min(1.05, angleError))) * 70));
-    const points = arm.points.map(([x, y], index) => {
-      if (index <= arm.splitterIndex) return [x, y];
-      const progress = (x - splitter.homeX) / (890 - splitter.homeX);
+    const points = basePoints.map(([x, y], index) => {
+      if (index <= splitterIndex) return [x, y];
+      const progress = (index - splitterIndex) / (basePoints.length - 1 - splitterIndex);
       return [x, y + bend * Math.max(0, Math.min(1, progress))];
     });
     const path = createPath(points);
     const splitDistance = path.segments
-      .slice(0, arm.splitterIndex)
+      .slice(0, splitterIndex)
       .reduce((distance, segment) => distance + segment.length, 0);
     const offset = Math.hypot(splitter.x - splitter.homeX, splitter.y - splitter.homeY);
     const contact = Math.max(0, 1 - offset / 38);
@@ -445,7 +461,7 @@
     const amplitude = facetAmplitude * (barrierPass ? 1 : .06);
     const phase = normalizeAngle(splitter.phase - splitter.targetPhase + offset * .035 + angleError * .85);
     const barrierDistance = path.segments
-      .slice(0, arm.barrierIndex)
+      .slice(0, barrierIndex)
       .reduce((distance, segment) => distance + segment.length, 0);
     return {
       path, splitDistance, barrierDistance, offset, contact, facetAmplitude,
@@ -454,7 +470,7 @@
   }
 
   function measureInterference() {
-    const [upper, lower] = arms.map((arm) => getArmGeometry(arm));
+    const [upper, lower] = arms.map((arm, index) => getArmGeometry(arm, index));
     const phaseDifference = normalizeAngle(upper.phase - lower.phase);
     const intensity = Math.max(0, Math.min(1, (
       upper.amplitude ** 2 + lower.amplitude ** 2
