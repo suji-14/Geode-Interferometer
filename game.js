@@ -3,17 +3,29 @@
 
   const WIDTH = 960;
   const HEIGHT = 540;
-  const GOAL = 6;
+  const TOTAL_LEVELS = 3;
+  const MAX_ATTEMPTS = 3;
   const canvas = document.querySelector("#game-canvas");
   const ctx = canvas.getContext("2d");
   const startOverlay = document.querySelector("#start-overlay");
   const completeOverlay = document.querySelector("#complete-overlay");
+  const pauseOverlay = document.querySelector("#pause-overlay");
+  const failureOverlay = document.querySelector("#failure-overlay");
   const startButton = document.querySelector("#start-button");
   const playAgainButton = document.querySelector("#play-again-button");
+  const resumeButton = document.querySelector("#resume-button");
+  const retryButton = document.querySelector("#retry-button");
+  const pauseButton = document.querySelector("#pause-button");
+  const soundButton = document.querySelector("#sound-toggle");
   const resetButton = document.querySelector("#reset-button");
   const guideButton = document.querySelector("#guide-button");
   const guideDialog = document.querySelector("#guide-dialog");
-  const countElement = document.querySelector("#shard-count");
+  const toastElement = document.querySelector("#game-toast");
+  const objectiveElement = document.querySelector("#objective-text");
+  const levelElement = document.querySelector("#level-number");
+  const rippleCountElement = document.querySelector("#ripple-count");
+  const attemptsElement = document.querySelector("#attempt-count");
+  const failureMessage = document.querySelector("#failure-message");
   const timerElement = document.querySelector("#elapsed-time");
   const progressBar = document.querySelector(".resonance-track");
   const progressFill = document.querySelector("#resonance-fill");
@@ -21,6 +33,18 @@
   const runStatusWrap = document.querySelector(".run-status");
   const signalStatus = document.querySelector("#signal-status");
   const signalBars = document.querySelector(".signal-bars");
+  const interferenceReadout = document.querySelector(".interference-readout");
+  const interferenceStatus = document.querySelector("#interference-status");
+  const outputFill = document.querySelector("#output-fill");
+  const outputTrack = document.querySelector(".output-track");
+  const outputValue = document.querySelector("#output-value");
+  const splitterButtons = document.querySelectorAll("[data-rotate], [data-phase]");
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  const levels = [
+    { targetAngles: [0, 0], objective: "Match both phases to cancel the first ripple." },
+    { targetAngles: [15, -15], objective: "Steer both splitters onto the shifted channel." },
+    { targetAngles: [-15, 15], objective: "Reverse the beam direction and align the final ripple." },
+  ];
 
   const palette = {
     cyan: "#85f2e6",
@@ -29,8 +53,6 @@
     blue: "#68b9e8",
     pale: "#e5e2ff",
   };
-  const keys = new Set();
-  const player = { x: 480, y: 430, targetX: 480, targetY: 430, radius: 8 };
   const shards = [
     { x: 165, y: 164, phase: 0.3 },
     { x: 328, y: 339, phase: 1.8 },
@@ -40,13 +62,45 @@
     { x: 816, y: 337, phase: 5.3 },
     { x: 250, y: 423, phase: 0.9 },
     { x: 688, y: 274, phase: 2.9 },
-  ].map((shard) => ({ ...shard, collected: false }));
+  ];
+  const splitters = {
+    upper: { x: 420, y: 198, homeX: 420, homeY: 198, angle: 0, targetAngle: 0, phase: 0, targetPhase: 0, lastCollision: -10 },
+    lower: { x: 540, y: 342, homeX: 540, homeY: 342, angle: 0, targetAngle: 0, phase: Math.PI, targetPhase: 0, lastCollision: -10 },
+  };
+  const arms = [
+    {
+      id: "upper",
+      splitter: "upper",
+      splitterIndex: 4,
+      hue: "#8cefe9",
+      points: [[70, 270], [170, 270], [244, 198], [330, 198], [420, 198], [520, 198], [650, 198], [758, 198], [824, 270], [890, 270]],
+    },
+    {
+      id: "lower",
+      splitter: "lower",
+      splitterIndex: 4,
+      hue: "#c5a1ff",
+      points: [[70, 270], [170, 270], [244, 342], [330, 342], [540, 342], [640, 342], [752, 342], [824, 270], [890, 270]],
+    },
+  ];
 
   let state = "ready";
-  let collected = 0;
+  let currentLevel = 0;
+  let cancelledRipples = 0;
+  let attemptsRemaining = MAX_ATTEMPTS;
   let elapsed = 0;
+  let simulationTime = 0;
   let lastFrame = 0;
-  let pointerSteering = false;
+  let draggingSplitter = null;
+  let dragStartDistance = 0;
+  let selectedSplitter = "upper";
+  let lockedFor = 0;
+  let levelTransitionAt = 0;
+  let lastOutputPercent = -1;
+  let lastInterferenceState = "";
+  let toastTimeout = 0;
+  let audioContext = null;
+  let soundEnabled = true;
   let resizeObserver;
   let particles = [];
 
@@ -295,6 +349,321 @@
     });
   }
 
+  function normalizeAngle(angle) {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+  }
+
+  function createPath(points) {
+    const segments = [];
+    let length = 0;
+    for (let index = 1; index < points.length; index++) {
+      const start = points[index - 1];
+      const end = points[index];
+      const segmentLength = Math.hypot(end[0] - start[0], end[1] - start[1]);
+      segments.push({ start, end, length: segmentLength, from: length });
+      length += segmentLength;
+    }
+    return { points, segments, length };
+  }
+
+  function pointOnPath(path, distance) {
+    const position = Math.max(0, Math.min(distance, path.length));
+    const segment = path.segments.find((part) => position <= part.from + part.length) || path.segments[path.segments.length - 1];
+    const amount = segment.length ? (position - segment.from) / segment.length : 0;
+    const dx = segment.end[0] - segment.start[0];
+    const dy = segment.end[1] - segment.start[1];
+    const length = Math.hypot(dx, dy) || 1;
+    return {
+      x: segment.start[0] + dx * amount,
+      y: segment.start[1] + dy * amount,
+      tx: dx / length,
+      ty: dy / length,
+    };
+  }
+
+  function getArmGeometry(arm) {
+    const splitter = splitters[arm.splitter];
+    const angleError = normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180);
+    const bend = Math.max(-118, Math.min(118, Math.tan(Math.max(-1.05, Math.min(1.05, angleError))) * 70));
+    const points = arm.points.map(([x, y], index) => {
+      if (index <= arm.splitterIndex) return [x, y];
+      const progress = (x - splitter.homeX) / (890 - splitter.homeX);
+      return [x, y + bend * Math.max(0, Math.min(1, progress))];
+    });
+    const path = createPath(points);
+    const splitDistance = path.segments
+      .slice(0, arm.splitterIndex)
+      .reduce((distance, segment) => distance + segment.length, 0);
+    const offset = Math.hypot(splitter.x - splitter.homeX, splitter.y - splitter.homeY);
+    const contact = Math.max(0, 1 - offset / 38);
+    const amplitude = contact * Math.max(0, Math.cos(angleError));
+    const phase = normalizeAngle(splitter.phase - splitter.targetPhase + offset * .035 + angleError * .85);
+    return { path, splitDistance, offset, contact, amplitude, phase, angleError, splitter };
+  }
+
+  function measureInterference() {
+    const [upper, lower] = arms.map((arm) => getArmGeometry(arm));
+    const phaseDifference = normalizeAngle(upper.phase - lower.phase);
+    const intensity = Math.max(0, Math.min(1, (
+      upper.amplitude ** 2 + lower.amplitude ** 2
+      + 2 * upper.amplitude * lower.amplitude * Math.cos(phaseDifference)
+    ) / 4));
+    let label = "CONSTRUCTIVE INTERFERENCE";
+    if (upper.contact < .78 || lower.contact < .78) label = "SPLITTER OUT OF CHANNEL";
+    else if (Math.abs(upper.angleError) > .14 || Math.abs(lower.angleError) > .14) label = "BEAM DIRECTION DRIFT";
+    else if (intensity < .12) label = "DESTRUCTIVE RIPPLE";
+    else if (intensity < .88) label = "PARTIAL INTERFERENCE";
+    return { upper, lower, phaseDifference, intensity, label };
+  }
+
+  function drawOpticalChannel(path, color) {
+    ctx.save();
+    ctx.beginPath();
+    path.points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(5, 10, 25, .92)";
+    ctx.lineWidth = 13;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(99, 114, 170, .26)";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = .24;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.globalAlpha = .34;
+    ctx.setLineDash([2, 12]);
+    ctx.lineDashOffset = -performance.now() * .025;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawArmWave(arm, geometry, time) {
+    const { path, splitDistance, amplitude, phase, contact } = geometry;
+    ctx.save();
+    ctx.beginPath();
+    for (let distance = 0; distance <= path.length; distance += 5) {
+      const point = pointOnPath(path, distance);
+      const afterSplitter = distance > splitDistance;
+      const waveAmplitude = afterSplitter ? Math.max(.12, amplitude) : .52;
+      const wavePhase = afterSplitter ? phase : 0;
+      const displacement = Math.sin(distance * .085 - time * 5.2 + wavePhase) * 4.2 * waveAmplitude;
+      const x = point.x - point.ty * displacement;
+      const y = point.y + point.tx * displacement;
+      if (distance === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = arm.hue;
+    ctx.globalAlpha = .58;
+    ctx.lineWidth = 1.6;
+    ctx.shadowColor = arm.hue;
+    ctx.shadowBlur = 7;
+    ctx.stroke();
+    ctx.restore();
+
+    for (let offset = 0; offset < path.length; offset += 215) {
+      const distance = (time * 145 + offset) % path.length;
+      const point = pointOnPath(path, distance);
+      const afterSplitter = distance > splitDistance;
+      const visibility = afterSplitter ? Math.max(.08, amplitude) : .75;
+      const pulse = .5 + Math.sin(time * 4 + offset * .02) * .5;
+      if (Math.abs(distance - splitDistance) < 3.5 && contact > .2) {
+        geometry.splitter.lastCollision = time;
+      }
+      ctx.save();
+      ctx.globalAlpha = visibility * (.55 + pulse * .45);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 2.4 + pulse * 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = arm.hue;
+      ctx.shadowColor = arm.hue;
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawEmitter(time) {
+    ctx.save();
+    for (let index = 0; index < 3; index++) {
+      const radius = 10 + ((time * 24 + index * 17) % 38);
+      ctx.beginPath();
+      ctx.arc(70, 270, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(111, 233, 236, ${.24 * (1 - (radius - 10) / 38)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(70, 270, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#d9ffff";
+    ctx.shadowColor = "#6ef3e8";
+    ctx.shadowBlur = 19;
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "rgba(190, 218, 241, .62)";
+    ctx.font = "7px 'DM Mono', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("COHERENT SOURCE", 84, 252);
+  }
+
+  function drawSplitter(id, time) {
+    const splitter = splitters[id];
+    const color = id === "upper" ? "#8cefe9" : "#c5a1ff";
+    const flash = Math.exp(-Math.max(0, time - splitter.lastCollision) * 5);
+    ctx.save();
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath();
+    ctx.arc(splitter.homeX, splitter.homeY, 20, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(196, 211, 255, .26)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.translate(splitter.x, splitter.y);
+    ctx.rotate(splitter.angle * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    ctx.lineTo(13, 0);
+    ctx.lineTo(0, 17);
+    ctx.lineTo(-13, 0);
+    ctx.closePath();
+    const facet = ctx.createLinearGradient(-13, -17, 13, 17);
+    facet.addColorStop(0, "#eaffff");
+    facet.addColorStop(.34, color);
+    facet.addColorStop(1, id === "upper" ? "#6156a4" : "#7657ae");
+    ctx.fillStyle = facet;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10 + flash * 19;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = `rgba(239, 255, 255, ${.62 + flash * .38})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.lineTo(9, 0);
+    ctx.strokeStyle = "rgba(255, 255, 255, .82)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = "rgba(200, 207, 240, .76)";
+    ctx.font = "7px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`${id === "upper" ? "A" : "B"} · ${Math.round(splitter.angle)}°`, splitter.x, splitter.y - 24);
+    ctx.restore();
+  }
+
+  function drawDetector(time, intensity) {
+    const constructive = intensity > .88;
+    const color = constructive ? "#8ff9e7" : "#d3a6ff";
+    ctx.save();
+    for (let index = 0; index < 3; index++) {
+      const radius = 11 + ((time * 27 + index * 19) % 46);
+      const alpha = .3 * (1 - (radius - 11) / 46) * (.28 + intensity * .72);
+      ctx.beginPath();
+      ctx.arc(890, 270, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = constructive
+        ? `rgba(116, 238, 225, ${alpha})`
+        : `rgba(196, 130, 224, ${alpha})`;
+      ctx.lineWidth = constructive ? 1.5 : 1;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(890, 270, 10, 0, Math.PI * 2);
+    ctx.fillStyle = constructive ? "rgba(131, 247, 229, .2)" : "rgba(181, 139, 221, .12)";
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9 + intensity * 14;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.arc(890, 270, 3 + intensity * 2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "rgba(190, 218, 241, .62)";
+    ctx.font = "7px 'DM Mono', monospace";
+    ctx.textAlign = "right";
+    ctx.fillText("INTERFERENCE DETECTOR", 875, 252);
+  }
+
+  function drawInterferometer(time) {
+    const measurement = measureInterference();
+    const geometryById = { upper: measurement.upper, lower: measurement.lower };
+    arms.forEach((arm) => drawOpticalChannel(geometryById[arm.id].path, arm.hue));
+    arms.forEach((arm) => drawArmWave(arm, geometryById[arm.id], time));
+    drawEmitter(time);
+    drawSplitter("upper", time);
+    drawSplitter("lower", time);
+    drawDetector(time, measurement.intensity);
+  }
+
+  function updateSplitterControls() {
+    Object.keys(splitters).forEach((id) => {
+      const splitter = splitters[id];
+      document.querySelector(`#${id}-angle`).textContent = `${Math.round(splitter.angle)}°`;
+      const phaseButton = document.querySelector(`#${id}-phase`);
+      const degrees = Math.round((splitter.phase * 180 / Math.PI + 360) % 360);
+      phaseButton.textContent = `Φ ${degrees}°`;
+      phaseButton.setAttribute("aria-pressed", String(Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1));
+      document.querySelector(`[data-splitter-control="${id}"]`).classList.toggle("is-selected", selectedSplitter === id);
+    });
+  }
+
+  function updateInterference(time, delta) {
+    const measurement = measureInterference();
+    const { upper, lower, intensity, phaseDifference } = measurement;
+    const positioned = upper.offset < 5 && lower.offset < 5;
+    const aimed = Math.abs(upper.angleError) < .075 && Math.abs(lower.angleError) < .075;
+    const phased = Math.abs(normalizeAngle(upper.splitter.phase - upper.splitter.targetPhase)) < .22
+      && Math.abs(normalizeAngle(lower.splitter.phase - lower.splitter.targetPhase)) < .22
+      && Math.abs(phaseDifference) < .22;
+    const isLocked = positioned && aimed && phased && intensity > .92;
+
+    if (state === "playing" && isLocked) lockedFor += delta;
+    else lockedFor = 0;
+
+    let label = measurement.label;
+    if (isLocked && state === "playing") label = "HOLDING CONSTRUCTIVE PHASE";
+    if (state === "complete") label = "CONSTRUCTIVE LOCK";
+    if (state === "paused") label = "EXPEDITION PAUSED";
+    if (state === "failed") label = "ATTEMPTS EXHAUSTED";
+    if (state === "transition") label = "RIPPLE CANCELLED";
+    const percent = Math.round(intensity * 100);
+    if (percent !== lastOutputPercent) {
+      outputFill.style.width = `${percent}%`;
+      outputTrack.setAttribute("aria-valuenow", String(percent));
+      outputValue.textContent = `${percent}% COHERENCE`;
+      lastOutputPercent = percent;
+    }
+    if (label !== lastInterferenceState) {
+      interferenceStatus.textContent = label;
+      interferenceReadout.classList.toggle("is-constructive", intensity > .88);
+      interferenceReadout.classList.toggle("is-misaligned", label.includes("MISALIGNED") || label.includes("DRIFT") || label.includes("CHANNEL"));
+      lastInterferenceState = label;
+    }
+
+    const signalText = state === "ready"
+      ? "AWAITING ENTRY"
+      : state === "complete"
+        ? "SIGNAL ALIGNED"
+        : state === "paused"
+          ? "SIGNAL HELD"
+          : state === "failed"
+            ? "SIGNAL LOST"
+            : `${percent}% COHERENCE`;
+    if (signalStatus.textContent !== signalText) signalStatus.textContent = signalText;
+    signalBars.classList.toggle("is-active", state !== "ready" && percent > 0);
+
+    if (state === "playing" && lockedFor >= 1.6) completeLevel();
+    return { ...measurement, isLocked };
+  }
+
   function drawGeode(time) {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2 - 7;
@@ -379,32 +748,8 @@
     ctx.fillText("HEART OF THE CAVERN", cx, cy + 99);
   }
 
-  function drawConnections(time) {
-    shards.forEach((shard) => {
-      if (!shard.collected) return;
-      ctx.save();
-      ctx.setLineDash([3, 7]);
-      ctx.lineDashOffset = -time * 8;
-      ctx.strokeStyle = "rgba(116, 238, 225, .33)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(WIDTH / 2, HEIGHT / 2 - 7);
-      ctx.lineTo(shard.x, shard.y);
-      ctx.stroke();
-      ctx.restore();
-      ctx.beginPath();
-      ctx.arc(shard.x, shard.y, 3, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(116, 238, 225, .72)";
-      ctx.shadowColor = palette.cyan;
-      ctx.shadowBlur = 9;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    });
-  }
-
   function drawShards(time) {
     shards.forEach((shard) => {
-      if (shard.collected) return;
       const bob = Math.sin(time * 1.5 + shard.phase) * 4;
       const angle = time * .24 + shard.phase;
       const size = 8 + Math.sin(time * 2 + shard.phase) * .8;
@@ -438,84 +783,21 @@
     });
   }
 
-  function drawPlayer(time) {
-    const trail = ctx.createRadialGradient(player.x, player.y, 1, player.x, player.y, 42);
-    trail.addColorStop(0, "rgba(150, 247, 234, .22)");
-    trail.addColorStop(1, "rgba(107, 195, 229, 0)");
-    ctx.fillStyle = trail;
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, 42, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, 12 + Math.sin(time * 3) * .7, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(157, 250, 239, .32)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#d5ffff";
-    ctx.shadowColor = palette.cyan;
-    ctx.shadowBlur = 15;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.arc(player.x - 2, player.y - 2, 2, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff";
-    ctx.fill();
-  }
-
   function draw(time) {
     if (!ctx || !canvas.width) return;
     drawBackground(time);
-    drawConnections(time);
+    drawInterferometer(time);
     drawGeode(time);
     drawShards(time);
-    drawPlayer(time);
-  }
-
-  function movePlayer(delta) {
-    if (pointerSteering) {
-      player.x += (player.targetX - player.x) * Math.min(1, delta * 6);
-      player.y += (player.targetY - player.y) * Math.min(1, delta * 6);
-    }
-    let dx = 0;
-    let dy = 0;
-    if (keys.has("arrowleft") || keys.has("a")) dx -= 1;
-    if (keys.has("arrowright") || keys.has("d")) dx += 1;
-    if (keys.has("arrowup") || keys.has("w")) dy -= 1;
-    if (keys.has("arrowdown") || keys.has("s")) dy += 1;
-    if (dx || dy) {
-      pointerSteering = false;
-      const length = Math.hypot(dx, dy) || 1;
-      const speed = 260;
-      player.x += (dx / length) * speed * delta;
-      player.y += (dy / length) * speed * delta;
-    }
-    player.x = Math.max(26, Math.min(WIDTH - 26, player.x));
-    player.y = Math.max(26, Math.min(HEIGHT - 26, player.y));
-  }
-
-  function collectNearbyShards() {
-    shards.forEach((shard) => {
-      if (shard.collected || Math.hypot(player.x - shard.x, player.y - shard.y) > 22) return;
-      shard.collected = true;
-      collected += 1;
-      updateHud();
-      if (collected >= GOAL) finishGame();
-    });
   }
 
   function updateHud() {
-    countElement.textContent = String(collected).padStart(2, "0");
-    progressFill.style.width = `${(collected / GOAL) * 100}%`;
-    progressBar.setAttribute("aria-valuenow", String(collected));
-    signalStatus.textContent = collected === GOAL
-      ? "SIGNAL ALIGNED"
-      : state === "ready" && collected === 0
-        ? "AWAITING ENTRY"
-        : `${Math.round((collected / GOAL) * 100)}% RESONANCE`;
-    signalBars.classList.toggle("is-active", collected > 0);
+    levelElement.textContent = String(Math.min(currentLevel + 1, TOTAL_LEVELS)).padStart(2, "0");
+    rippleCountElement.textContent = String(cancelledRipples).padStart(2, "0");
+    attemptsElement.textContent = String(attemptsRemaining).padStart(2, "0");
+    progressFill.style.width = `${(cancelledRipples / TOTAL_LEVELS) * 100}%`;
+    progressBar.setAttribute("aria-valuenow", String(cancelledRipples));
+    document.querySelector(".stat-attempts").classList.toggle("is-low", attemptsRemaining === 1);
   }
 
   function updateTimer() {
@@ -523,43 +805,203 @@
     timerElement.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
+  function loadLevel(index) {
+    currentLevel = index;
+    const level = levels[index];
+    objectiveElement.textContent = level.objective;
+    Object.entries(splitters).forEach(([id, splitter], splitterIndex) => {
+      splitter.x = splitter.homeX;
+      splitter.y = splitter.homeY;
+      splitter.angle = 0;
+      splitter.targetAngle = level.targetAngles[splitterIndex];
+      splitter.phase = id === "upper" ? 0 : Math.PI;
+      splitter.targetPhase = 0;
+      splitter.lastCollision = simulationTime - 10;
+    });
+    selectedSplitter = "upper";
+    updateHud();
+    updateSplitterControls();
+  }
+
+  function updatePauseButton() {
+    const paused = state === "paused";
+    pauseButton.textContent = paused ? "▶ RESUME" : "Ⅱ PAUSE";
+    pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
+    pauseButton.disabled = !paused && state !== "playing";
+  }
+
+  function showToast(message, kind) {
+    window.clearTimeout(toastTimeout);
+    toastElement.textContent = message;
+    toastElement.classList.remove("is-success", "is-error", "is-visible");
+    if (kind) toastElement.classList.add(`is-${kind}`);
+    requestAnimationFrame(() => toastElement.classList.add("is-visible"));
+    toastTimeout = window.setTimeout(() => toastElement.classList.remove("is-visible"), 2300);
+  }
+
+  function playSignalTone(kind) {
+    if (!soundEnabled || !AudioContextConstructor) return;
+    if (!audioContext) audioContext = new AudioContextConstructor();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const now = audioContext.currentTime;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const success = kind === "success";
+    oscillator.type = success ? "sine" : "triangle";
+    oscillator.frequency.setValueAtTime(success ? 660 : 175, now);
+    if (success) oscillator.frequency.exponentialRampToValueAtTime(990, now + .18);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.exponentialRampToValueAtTime(success ? .045 : .025, now + .025);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .28);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + .3);
+  }
+
+  function setSelectedSplitter(id) {
+    selectedSplitter = id;
+    updateSplitterControls();
+  }
+
+  function recordIncorrectMove(message) {
+    if (state !== "playing") return;
+    attemptsRemaining = Math.max(0, attemptsRemaining - 1);
+    updateHud();
+    playSignalTone("error");
+    showToast(`${message} · ${attemptsRemaining} ATTEMPT${attemptsRemaining === 1 ? "" : "S"} LEFT`, "error");
+    if (attemptsRemaining === 0) failGame();
+  }
+
+  function rotateSplitter(id, rotation) {
+    if (!["ready", "playing"].includes(state)) return;
+    setSelectedSplitter(id);
+    const splitter = splitters[id];
+    const before = Math.abs(normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180));
+    splitter.angle = normalizeAngle((splitter.angle + rotation) * Math.PI / 180) * 180 / Math.PI;
+    const after = Math.abs(normalizeAngle((splitter.angle - splitter.targetAngle) * Math.PI / 180));
+    updateSplitterControls();
+    if (state === "playing" && after > before + .001) recordIncorrectMove("WRONG FACET DIRECTION");
+    updateInterference(simulationTime, 0);
+  }
+
+  function toggleSplitterPhase(id) {
+    if (!["ready", "playing"].includes(state)) return;
+    setSelectedSplitter(id);
+    const splitter = splitters[id];
+    const wasAligned = Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1;
+    splitter.phase = splitter.phase === 0 ? Math.PI : 0;
+    const isAligned = Math.abs(normalizeAngle(splitter.phase - splitter.targetPhase)) < .1;
+    updateSplitterControls();
+    if (state === "playing" && wasAligned && !isAligned) recordIncorrectMove("PHASE SHIFTED OUT OF ALIGNMENT");
+    updateInterference(simulationTime, 0);
+  }
+
   function startGame() {
-    if (state === "playing") return;
+    if (state !== "ready") return;
     state = "playing";
     startOverlay.classList.add("is-hidden");
     completeOverlay.classList.add("is-hidden");
-    runStatus.textContent = "SIGNAL DETECTED";
+    pauseOverlay.classList.add("is-hidden");
+    failureOverlay.classList.add("is-hidden");
+    runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} · WAVES IN MOTION`;
     runStatusWrap.classList.add("is-active");
-    signalStatus.textContent = collected ? `${Math.round((collected / GOAL) * 100)}% RESONANCE` : "SIGNAL DETECTED";
-    signalBars.classList.add("is-active");
+    updatePauseButton();
+    if (soundEnabled && AudioContextConstructor) {
+      if (!audioContext) audioContext = new AudioContextConstructor();
+      if (audioContext.state === "suspended") audioContext.resume();
+    }
     canvas.focus({ preventScroll: true });
   }
 
-  function finishGame() {
-    state = "complete";
-    completeOverlay.classList.remove("is-hidden");
-    runStatus.textContent = "FREQUENCY ALIGNED";
-    signalStatus.textContent = "SIGNAL ALIGNED";
+  function pauseGame() {
+    if (state !== "playing") return;
+    state = "paused";
+    pauseOverlay.classList.remove("is-hidden");
+    runStatus.textContent = "EXPEDITION PAUSED";
+    updatePauseButton();
+  }
+
+  function resumeGame() {
+    if (state !== "paused") return;
+    state = "playing";
+    pauseOverlay.classList.add("is-hidden");
+    runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} · WAVES IN MOTION`;
+    updatePauseButton();
+  }
+
+  function failGame() {
+    state = "failed";
+    failureMessage.textContent = `No attempts remain on level ${String(currentLevel + 1).padStart(2, "0")}. Restart to tune the facets again.`;
+    failureOverlay.classList.remove("is-hidden");
+    runStatus.textContent = "ATTEMPTS EXHAUSTED";
+    updatePauseButton();
+  }
+
+  function completeLevel() {
+    cancelledRipples += 1;
+    lockedFor = 0;
+    updateHud();
+    playSignalTone("success");
+    showToast(`RIPPLE ${String(cancelledRipples).padStart(2, "0")} CANCELLED · LEVEL ${String(currentLevel + 1).padStart(2, "0")} CLEAR`, "success");
+    if (cancelledRipples >= TOTAL_LEVELS) {
+      state = "complete";
+      completeOverlay.classList.remove("is-hidden");
+      runStatus.textContent = "ALL RIPPLES CANCELLED";
+      updatePauseButton();
+      return;
+    }
+    state = "transition";
+    levelTransitionAt = simulationTime + 2.3;
+    runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} COMPLETE`;
+    updatePauseButton();
+  }
+
+  function advanceLevel() {
+    loadLevel(currentLevel + 1);
+    state = "playing";
+    runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} · WAVES IN MOTION`;
+    updatePauseButton();
+    showToast(`LEVEL ${String(currentLevel + 1).padStart(2, "0")} · NEW FACET ANGLE`, null);
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    document.querySelector("#sound-label").textContent = soundEnabled ? "SOUND ON" : "SOUND OFF";
+    soundButton.setAttribute("aria-label", soundEnabled ? "Turn sound off" : "Turn sound on");
+    soundButton.setAttribute("aria-pressed", String(soundEnabled));
+    if (soundEnabled && AudioContextConstructor) {
+      if (!audioContext) audioContext = new AudioContextConstructor();
+      if (audioContext.state === "suspended") audioContext.resume();
+    }
   }
 
   function resetGame() {
-    collected = 0;
+    state = "ready";
+    currentLevel = 0;
+    cancelledRipples = 0;
+    attemptsRemaining = MAX_ATTEMPTS;
     elapsed = 0;
-    player.x = 480;
-    player.y = 430;
-    player.targetX = 480;
-    player.targetY = 430;
-    pointerSteering = false;
-    shards.forEach((shard) => { shard.collected = false; });
-    updateHud();
+    simulationTime = 0;
+    lastFrame = 0;
+    lockedFor = 0;
+    draggingSplitter = null;
+    loadLevel(0);
     updateTimer();
+    lastOutputPercent = -1;
+    lastInterferenceState = "";
     runStatus.textContent = "SYSTEMS STANDBY";
     runStatusWrap.classList.remove("is-active");
     signalStatus.textContent = "AWAITING ENTRY";
     signalBars.classList.remove("is-active");
-    completeOverlay.classList.add("is-hidden");
     startOverlay.classList.remove("is-hidden");
-    state = "ready";
+    completeOverlay.classList.add("is-hidden");
+    pauseOverlay.classList.add("is-hidden");
+    failureOverlay.classList.add("is-hidden");
+    toastElement.classList.remove("is-visible", "is-error", "is-success");
+    window.clearTimeout(toastTimeout);
+    updatePauseButton();
+    updateInterference(simulationTime, 0);
   }
 
   function getCanvasPosition(event) {
@@ -571,45 +1013,112 @@
   }
 
   function gameLoop(timestamp) {
-    const time = timestamp / 1000;
     const delta = lastFrame ? Math.min((timestamp - lastFrame) / 1000, .05) : 0;
     lastFrame = timestamp;
-    if (state === "playing") {
+    if (!["paused", "complete", "failed"].includes(state)) simulationTime += delta;
+    if (state === "playing" || state === "transition") {
       elapsed += delta;
-      movePlayer(delta);
-      collectNearbyShards();
       updateTimer();
     }
-    draw(time);
+    if (state === "transition" && simulationTime >= levelTransitionAt) advanceLevel();
+    updateInterference(simulationTime, delta);
+    draw(simulationTime);
     requestAnimationFrame(gameLoop);
   }
 
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType === "mouse" || event.pointerType === "pen" || event.buttons > 0) {
       const point = getCanvasPosition(event);
-      player.targetX = point.x;
-      player.targetY = point.y;
-      pointerSteering = state === "playing";
+      if (draggingSplitter) {
+        if (!["ready", "playing"].includes(state)) return;
+        const splitter = splitters[draggingSplitter];
+        splitter.x = Math.max(34, Math.min(WIDTH - 34, point.x));
+        splitter.y = Math.max(34, Math.min(HEIGHT - 34, point.y));
+        canvas.style.cursor = "grabbing";
+        updateInterference(simulationTime, 0);
+        return;
+      }
+      const overSplitter = Object.values(splitters).some((splitter) => Math.hypot(point.x - splitter.x, point.y - splitter.y) <= 24);
+      canvas.style.cursor = overSplitter ? "grab" : "crosshair";
     }
   });
   canvas.addEventListener("pointerdown", (event) => {
+    if (!["ready", "playing"].includes(state)) return;
     const point = getCanvasPosition(event);
-    player.targetX = point.x;
-    player.targetY = point.y;
-    pointerSteering = state === "playing";
+    const splitterId = Object.keys(splitters).find((id) => (
+      Math.hypot(point.x - splitters[id].x, point.y - splitters[id].y) <= 24
+    ));
+    if (splitterId) {
+      draggingSplitter = splitterId;
+      dragStartDistance = Math.hypot(
+        splitters[splitterId].x - splitters[splitterId].homeX,
+        splitters[splitterId].y - splitters[splitterId].homeY,
+      );
+      setSelectedSplitter(splitterId);
+      canvas.style.cursor = "grabbing";
+      canvas.setPointerCapture(event.pointerId);
+      canvas.focus({ preventScroll: true });
+      event.preventDefault();
+    }
     canvas.focus({ preventScroll: true });
   });
+  const finishSplitterDrag = () => {
+    if (!draggingSplitter) return;
+    const splitter = splitters[draggingSplitter];
+    const finalDistance = Math.hypot(splitter.x - splitter.homeX, splitter.y - splitter.homeY);
+    draggingSplitter = null;
+    canvas.style.cursor = "crosshair";
+    if (state === "playing" && finalDistance > dragStartDistance + 5) {
+      recordIncorrectMove("SPLITTER MOVED OFF ITS SOCKET");
+    }
+    updateInterference(simulationTime, 0);
+  };
+  canvas.addEventListener("pointerup", finishSplitterDrag);
+  canvas.addEventListener("pointercancel", finishSplitterDrag);
+
   window.addEventListener("keydown", (event) => {
+    if (guideDialog.open || event.repeat) return;
     const key = event.key.toLowerCase();
-    if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) event.preventDefault();
-    keys.add(key);
+    if (key === "escape" || key === "p") {
+      event.preventDefault();
+      if (state === "playing") pauseGame();
+      else if (state === "paused") resumeGame();
+      return;
+    }
+    if (!["ready", "playing"].includes(state)) return;
+    if (key === "1" || key === "2") {
+      setSelectedSplitter(key === "1" ? "upper" : "lower");
+      return;
+    }
+    if (key === "arrowleft" || key === "arrowright") {
+      event.preventDefault();
+      rotateSplitter(selectedSplitter, key === "arrowleft" ? -15 : 15);
+    } else if (key === " ") {
+      event.preventDefault();
+      toggleSplitterPhase(selectedSplitter);
+    }
   });
-  window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
-  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("blur", finishSplitterDrag);
   startButton.addEventListener("click", startGame);
   playAgainButton.addEventListener("click", resetGame);
+  retryButton.addEventListener("click", resetGame);
   resetButton.addEventListener("click", resetGame);
   guideButton.addEventListener("click", () => guideDialog.showModal());
+  resumeButton.addEventListener("click", resumeGame);
+  pauseButton.addEventListener("click", () => state === "paused" ? resumeGame() : pauseGame());
+  soundButton.addEventListener("click", toggleSound);
+  splitterButtons.forEach((button) => {
+    if (button.dataset.rotate) {
+      button.addEventListener("click", () => {
+        const [id, rotation] = button.dataset.rotate.split(":");
+        rotateSplitter(id, Number(rotation));
+      });
+    } else if (button.dataset.phase) {
+      button.addEventListener("click", () => {
+        toggleSplitterPhase(button.dataset.phase);
+      });
+    }
+  });
 
   if ("ResizeObserver" in window) {
     resizeObserver = new ResizeObserver(resizeCanvas);
@@ -619,8 +1128,12 @@
   }
 
   makeParticles();
+  loadLevel(0);
+  updatePauseButton();
+  soundButton.disabled = !AudioContextConstructor;
+  if (!AudioContextConstructor) soundButton.title = "Web Audio is not available in this browser";
   resizeCanvas();
-  updateHud();
   updateTimer();
+  updateInterference(simulationTime, 0);
   requestAnimationFrame(gameLoop);
 })();

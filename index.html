@@ -46,36 +46,80 @@
       <section class="game-panel" id="play" aria-label="Game area">
         <div class="game-toolbar">
           <div class="toolbar-location"><span class="location-icon" aria-hidden="true">⌖</span> LOWER CRYSTAL CHAMBER <span class="toolbar-divider">/</span> <span class="toolbar-muted">SECTOR 04</span></div>
-          <div class="run-status"><span class="live-dot" id="run-dot"></span><span id="run-status-text">SYSTEMS STANDBY</span></div>
+          <div class="toolbar-actions">
+            <div class="run-status"><span class="live-dot" id="run-dot"></span><span id="run-status-text">SYSTEMS STANDBY</span></div>
+            <button class="hud-button sound-button" id="sound-toggle" type="button" aria-label="Turn sound off" aria-pressed="true"><span aria-hidden="true">♫</span> <span id="sound-label">SOUND ON</span></button>
+            <button class="hud-button" id="pause-button" type="button" aria-label="Pause game">Ⅱ PAUSE</button>
+          </div>
         </div>
 
         <div class="stats-bar" aria-label="Expedition status">
-          <div class="stat-block">
-            <span class="stat-label">RESONANCE</span>
-            <span class="stat-value"><span id="shard-count">00</span><span class="stat-divider">/</span><span class="stat-total">06</span></span>
+          <div class="stat-block stat-level">
+            <span class="stat-label">LEVEL</span>
+            <span class="stat-value"><span id="level-number">01</span><span class="stat-divider">/</span><span class="stat-total">03</span></span>
           </div>
-          <div class="resonance-track" role="progressbar" aria-label="Resonance shards collected" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0">
-            <div class="resonance-fill" id="resonance-fill"></div>
-            <div class="track-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="stat-block stat-cancelled">
+            <span class="stat-label">RIPPLES CANCELLED</span>
+            <span class="stat-value"><span id="ripple-count">00</span><span class="stat-divider">/</span><span class="stat-total">03</span></span>
+          </div>
+          <div class="stat-block stat-attempts">
+            <span class="stat-label">ATTEMPTS LEFT</span>
+            <span class="stat-value" id="attempt-count">03</span>
+          </div>
+          <div class="progress-block">
+            <span class="stat-label">EXPEDITION PROGRESS</span>
+            <div class="resonance-track" role="progressbar" aria-label="Expedition progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
+              <div class="resonance-fill" id="resonance-fill"></div>
+              <div class="track-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
           </div>
           <div class="stat-block stat-time">
             <span class="stat-label">ELAPSED</span>
             <span class="stat-value" id="elapsed-time">00:00</span>
           </div>
-          <button class="reset-button" id="reset-button" type="button" aria-label="Restart expedition" title="Restart expedition">↻</button>
+          <button class="reset-button" id="reset-button" type="button" aria-label="Restart game" title="Restart game">↻</button>
         </div>
+        <div class="objective-bar"><span>OBJECTIVE</span><strong id="objective-text">Match the two splitter phases to cancel the first ripple.</strong></div>
+
+        <div class="optics-console" aria-label="Interferometer controls">
+          <section class="facet-control" data-splitter-control="upper" aria-label="Upper wave splitter controls">
+            <div class="facet-heading"><span class="facet-icon" aria-hidden="true">◇</span><span>UPPER SPLITTER<small>ARM A · <span id="upper-angle">0°</span></small></span></div>
+            <div class="facet-buttons">
+              <button type="button" data-rotate="upper:-15" aria-label="Rotate upper splitter counterclockwise 15 degrees">−15°</button>
+              <button type="button" data-phase="upper" id="upper-phase" aria-label="Toggle upper splitter phase">Φ 0°</button>
+              <button type="button" data-rotate="upper:15" aria-label="Rotate upper splitter clockwise 15 degrees">+15°</button>
+            </div>
+          </section>
+          <div class="interference-readout" aria-live="polite">
+            <span class="readout-label">DETECTOR OUTPUT</span>
+            <strong id="interference-status">DESTRUCTIVE RIPPLE</strong>
+            <div class="output-track" role="progressbar" aria-label="Constructive interference strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="output-fill"></span>
+            </div>
+            <span class="output-value" id="output-value">0% COHERENCE</span>
+          </div>
+          <section class="facet-control facet-control-lower" data-splitter-control="lower" aria-label="Lower wave splitter controls">
+            <div class="facet-heading"><span class="facet-icon" aria-hidden="true">◇</span><span>LOWER SPLITTER<small>ARM B · <span id="lower-angle">0°</span></small></span></div>
+            <div class="facet-buttons">
+              <button type="button" data-rotate="lower:-15" aria-label="Rotate lower splitter counterclockwise 15 degrees">−15°</button>
+              <button type="button" data-phase="lower" id="lower-phase" aria-label="Toggle lower splitter phase">Φ 180°</button>
+              <button type="button" data-rotate="lower:15" aria-label="Rotate lower splitter clockwise 15 degrees">+15°</button>
+            </div>
+          </section>
+        </div>
+        <p class="optics-hint"><span class="hint-gem">✧</span> 1 / 2 SELECT SPLITTER <span>·</span> ← / → ROTATE <span>·</span> SPACE FLIPS PHASE <span>·</span> DRAG WITH MOUSE</p>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Crystalline cave game. Move the luminous probe to collect six resonance shards." tabindex="0"></canvas>
+          <canvas id="game-canvas" aria-label="Interferometer simulation. Drag the two crystal splitters, rotate their facets, and tune phase to combine the waves." tabindex="0"></canvas>
           <div class="canvas-overlay" id="start-overlay">
             <div class="overlay-card">
               <span class="overlay-kicker"><span class="live-dot"></span> AN UNMAPPED SIGNAL</span>
               <h2>Something is<br><span>resonating below.</span></h2>
-              <p>Guide your probe through the cavern. Gather six echo shards to bring the geode into harmony.</p>
+              <p>Two waves meet at the geode. Align both crystal splitters, then tune their phase to turn destructive ripples into a constructive signal.</p>
               <button class="primary-button" id="start-button" type="button">
-                <span>Begin expedition</span><span class="button-arrow" aria-hidden="true">→</span>
+                <span>Start calibration</span><span class="button-arrow" aria-hidden="true">→</span>
               </button>
-              <span class="control-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> OR ARROW KEYS <span class="hint-divider">·</span> MOVE POINTER TO STEER</span>
+              <span class="control-hint"><kbd>1</kbd> / <kbd>2</kbd> SELECT <span class="hint-divider">·</span> <kbd>←</kbd> <kbd>→</kbd> ROTATE <span class="hint-divider">·</span> <kbd>SPACE</kbd> FLIP PHASE</span>
             </div>
             <div class="overlay-coordinate">DEPTH 1,240 M <span>·</span> TEMP 4.2°C</div>
           </div>
@@ -83,13 +127,30 @@
             <div class="overlay-card complete-card">
               <span class="overlay-kicker"><span class="live-dot"></span> FREQUENCY ALIGNED</span>
               <h2>The geode is<br><span>singing.</span></h2>
-              <p>All six echo shards are in phase. The cavern has a new story to tell.</p>
+              <p>All three interference levels are aligned. Destructive ripples have resolved into a stable constructive signal.</p>
               <button class="primary-button" id="play-again-button" type="button">
-                <span>Explore again</span><span class="button-arrow" aria-hidden="true">→</span>
+                <span>Play again</span><span class="button-arrow" aria-hidden="true">→</span>
               </button>
             </div>
             <div class="overlay-coordinate">SIGNAL STABILIZED <span>·</span> EXPEDITION COMPLETE</div>
           </div>
+          <div class="canvas-overlay is-hidden" id="pause-overlay">
+            <div class="overlay-card">
+              <span class="overlay-kicker"><span class="live-dot"></span> SIGNAL HELD</span>
+              <h2>Expedition<br><span>paused.</span></h2>
+              <p>Your waves and timer are held. Resume calibration when you are ready.</p>
+              <button class="primary-button" id="resume-button" type="button"><span>Resume expedition</span><span class="button-arrow" aria-hidden="true">→</span></button>
+            </div>
+          </div>
+          <div class="canvas-overlay is-hidden" id="failure-overlay">
+            <div class="overlay-card">
+              <span class="overlay-kicker"><span class="live-dot"></span> SIGNAL LOST</span>
+              <h2>The ripples<br><span>won this round.</span></h2>
+              <p id="failure-message">No attempts remain. Restart the expedition to tune the facets again.</p>
+              <button class="primary-button" id="retry-button" type="button"><span>Try again</span><span class="button-arrow" aria-hidden="true">→</span></button>
+            </div>
+          </div>
+          <div class="game-toast" id="game-toast" role="status" aria-live="polite" aria-atomic="true"></div>
           <div class="canvas-caption"><span><span class="caption-dot"></span> LIVE CAVERN FEED</span><span>OPTICAL ARRAY <span class="caption-separator">·</span> 24 FPS</span></div>
         </div>
         <footer class="game-footer">
@@ -106,10 +167,11 @@
       </form>
       <p class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION NOTES</p>
       <h2 id="guide-title">Field guide</h2>
-      <p class="guide-intro">The cavern is quiet, but its crystals are alive with a faint, scattered signal.</p>
-      <div class="guide-step"><span class="step-number">01</span><div><strong>Steer your probe</strong><p>Move your pointer over the cave, or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys.</p></div></div>
-      <div class="guide-step"><span class="step-number">02</span><div><strong>Find the echo shards</strong><p>Follow the little glimmers and drift close to collect them.</p></div></div>
-      <div class="guide-step"><span class="step-number">03</span><div><strong>Bring the geode into phase</strong><p>Gather all six shards. There is no rush—take your time exploring.</p></div></div>
+      <p class="guide-intro">Two coherent waves travel separate quartz channels before meeting at the detector.</p>
+      <div class="guide-step"><span class="step-number">01</span><div><strong>Seat and select both splitters</strong><p>Drag a facet into its socket, or press <kbd>1</kbd> / <kbd>2</kbd> to select an arm.</p></div></div>
+      <div class="guide-step"><span class="step-number">02</span><div><strong>Steer the incoming waves</strong><p>Use the ±15° buttons or arrow keys to align each facet. Rotation changes the outgoing beam direction.</p></div></div>
+      <div class="guide-step"><span class="step-number">03</span><div><strong>Match their phase</strong><p>Toggle Φ or press Space so the waves arrive in phase. Hold a strong signal to cancel the ripple.</p></div></div>
+      <div class="guide-step"><span class="step-number">04</span><div><strong>Watch the expedition HUD</strong><p>Track level progress, cancelled ripples, remaining attempts, timer, pause, and sound.</p></div></div>
       <form method="dialog"><button class="guide-done">Back to the cavern <span aria-hidden="true">→</span></button></form>
     </dialog>
   </body>
