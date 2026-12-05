@@ -66,6 +66,14 @@
             <span class="stat-label">ATTEMPTS LEFT</span>
             <span class="stat-value" id="attempt-count">03</span>
           </div>
+          <div class="stat-block stat-score">
+            <span class="stat-label">SCORE</span>
+            <span class="stat-value" id="score-value">000000</span>
+          </div>
+          <div class="stat-block stat-rewards">
+            <span class="stat-label">GEODE SHARDS</span>
+            <span class="stat-value"><span id="shard-count">00</span><span class="stat-divider">/</span><span class="stat-total">03</span></span>
+          </div>
           <div class="progress-block">
             <span class="stat-label">EXPEDITION PROGRESS</span>
             <div class="resonance-track" role="progressbar" aria-label="Expedition progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
@@ -130,6 +138,11 @@
               <span class="overlay-kicker"><span class="live-dot"></span> FREQUENCY ALIGNED</span>
               <h2>The geode is<br><span>singing.</span></h2>
               <p>All three interference levels are aligned. Destructive ripples have resolved into a stable constructive signal.</p>
+              <div class="reward-summary" aria-label="Expedition rewards">
+                <span class="reward-rank" id="final-rank">GEODE KEEPER</span>
+                <span><strong id="final-score">000000</strong> POINTS</span>
+                <span><strong id="final-shards">03 / 03</strong> CRYSTAL SHARDS</span>
+              </div>
               <button class="primary-button" id="play-again-button" type="button">
                 <span>Play again</span><span class="button-arrow" aria-hidden="true">→</span>
               </button>
@@ -173,7 +186,8 @@
       <div class="guide-step"><span class="step-number">01</span><div><strong>Match the barrier colors</strong><p>Cycle each channel's filter with its color button or press <kbd>C</kbd>. A mismatched barrier blocks the wave.</p></div></div>
       <div class="guide-step"><span class="step-number">02</span><div><strong>Seat and steer both splitters</strong><p>Drag a facet into its socket, or use <kbd>1</kbd> / <kbd>2</kbd> and the arrow keys to align it.</p></div></div>
       <div class="guide-step"><span class="step-number">03</span><div><strong>Match their phase</strong><p>Toggle Φ or press Space so the waves arrive in phase. Hold a strong signal to cancel the ripple.</p></div></div>
-      <div class="guide-step"><span class="step-number">04</span><div><strong>Watch the expedition HUD</strong><p>Track level progress, cancelled ripples, remaining attempts, timer, pause, and sound.</p></div></div>
+      <div class="guide-step"><span class="step-number">04</span><div><strong>Earn a clear score</strong><p>Each cancelled ripple earns 100 points, plus 50 per remaining attempt and up to 100 speed points (5 per second under 20 seconds). Every cleared level also awards one geode shard.</p></div></div>
+      <div class="guide-step"><span class="step-number">05</span><div><strong>Watch the expedition HUD</strong><p>Track your score, shards, level progress, remaining attempts, timer, pause, and sound.</p></div></div>
       <form method="dialog"><button class="guide-done">Back to the cavern <span aria-hidden="true">→</span></button></form>
     </dialog>
   </body>

@@ -5,6 +5,10 @@
   const HEIGHT = 540;
   const TOTAL_LEVELS = 3;
   const MAX_ATTEMPTS = 3;
+  const LEVEL_SCORE = 100;
+  const ATTEMPT_BONUS = 50;
+  const SPEED_BONUS_WINDOW = 20;
+  const SPEED_BONUS_PER_SECOND = 5;
   const canvas = document.querySelector("#game-canvas");
   const ctx = canvas.getContext("2d");
   const startOverlay = document.querySelector("#start-overlay");
@@ -25,6 +29,11 @@
   const levelElement = document.querySelector("#level-number");
   const rippleCountElement = document.querySelector("#ripple-count");
   const attemptsElement = document.querySelector("#attempt-count");
+  const scoreElement = document.querySelector("#score-value");
+  const shardCountElement = document.querySelector("#shard-count");
+  const finalScoreElement = document.querySelector("#final-score");
+  const finalShardsElement = document.querySelector("#final-shards");
+  const finalRankElement = document.querySelector("#final-rank");
   const failureMessage = document.querySelector("#failure-message");
   const timerElement = document.querySelector("#elapsed-time");
   const progressBar = document.querySelector(".resonance-track");
@@ -98,7 +107,10 @@
   let currentLevel = 0;
   let cancelledRipples = 0;
   let attemptsRemaining = MAX_ATTEMPTS;
+  let score = 0;
+  let geodeShards = 0;
   let elapsed = 0;
+  let levelStartedAt = 0;
   let simulationTime = 0;
   let lastFrame = 0;
   let draggingSplitter = null;
@@ -894,6 +906,8 @@
     levelElement.textContent = String(Math.min(currentLevel + 1, TOTAL_LEVELS)).padStart(2, "0");
     rippleCountElement.textContent = String(cancelledRipples).padStart(2, "0");
     attemptsElement.textContent = String(attemptsRemaining).padStart(2, "0");
+    scoreElement.textContent = String(score).padStart(6, "0");
+    shardCountElement.textContent = String(geodeShards).padStart(2, "0");
     progressFill.style.width = `${(cancelledRipples / TOTAL_LEVELS) * 100}%`;
     progressBar.setAttribute("aria-valuenow", String(cancelledRipples));
     document.querySelector(".stat-attempts").classList.toggle("is-low", attemptsRemaining === 1);
@@ -1060,13 +1074,34 @@
     updatePauseButton();
   }
 
+  function awardLevelReward() {
+    const levelSeconds = Math.floor(elapsed - levelStartedAt);
+    const attemptBonus = attemptsRemaining * ATTEMPT_BONUS;
+    const speedBonus = Math.max(0, SPEED_BONUS_WINDOW - levelSeconds) * SPEED_BONUS_PER_SECOND;
+    const awardedPoints = LEVEL_SCORE + attemptBonus + speedBonus;
+    score += awardedPoints;
+    geodeShards += 1;
+    updateHud();
+    return awardedPoints;
+  }
+
+  function expeditionRank() {
+    if (score >= 900) return "GEODE KEEPER";
+    if (score >= 600) return "RESONANCE SEEKER";
+    return "CAVERN EXPLORER";
+  }
+
   function completeLevel() {
+    const awardedPoints = awardLevelReward();
     cancelledRipples += 1;
     lockedFor = 0;
     updateHud();
     playSignalTone("success");
-    showToast(`RIPPLE ${String(cancelledRipples).padStart(2, "0")} CANCELLED · LEVEL ${String(currentLevel + 1).padStart(2, "0")} CLEAR`, "success");
+    showToast(`RIPPLE ${String(cancelledRipples).padStart(2, "0")} CANCELLED · +${awardedPoints} POINTS · +1 GEODE SHARD`, "success");
     if (cancelledRipples >= TOTAL_LEVELS) {
+      finalRankElement.textContent = expeditionRank();
+      finalScoreElement.textContent = score.toLocaleString("en-US");
+      finalShardsElement.textContent = `${String(geodeShards).padStart(2, "0")} / ${String(TOTAL_LEVELS).padStart(2, "0")}`;
       state = "complete";
       completeOverlay.classList.remove("is-hidden");
       runStatus.textContent = "ALL RIPPLES CANCELLED";
@@ -1081,6 +1116,7 @@
 
   function advanceLevel() {
     loadLevel(currentLevel + 1);
+    levelStartedAt = elapsed;
     state = "playing";
     runStatus.textContent = `LEVEL ${String(currentLevel + 1).padStart(2, "0")} · WAVES IN MOTION`;
     updatePauseButton();
@@ -1103,7 +1139,10 @@
     currentLevel = 0;
     cancelledRipples = 0;
     attemptsRemaining = MAX_ATTEMPTS;
+    score = 0;
+    geodeShards = 0;
     elapsed = 0;
+    levelStartedAt = 0;
     simulationTime = 0;
     lastFrame = 0;
     lockedFor = 0;
