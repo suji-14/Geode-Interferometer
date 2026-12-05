@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090a18">
+    <meta name="description" content="Descend into a crystalline cave and tune the Geode Interferometer.">
+    <title>Geode Interferometer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="site-shell">
+      <header class="topbar">
+        <a class="brand" href="#home" aria-label="Geode Interferometer home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 3 28 11v10L16 29 4 21V11L16 3Z" stroke="currentColor" stroke-width="1.5"/>
+              <path d="m16 3 4 13-4 13-4-13 4-13Z" fill="currentColor" fill-opacity=".26"/>
+              <path d="m4 11 12 5 12-5M4 21l12-5 12 5" stroke="currentColor" stroke-opacity=".65" stroke-width="1.2"/>
+            </svg>
+          </span>
+          <span class="brand-name">FIELD<span>WORKS</span></span>
+        </a>
+        <div class="topbar-right">
+          <span class="mission-tag"><span class="live-dot"></span> FIELD STUDY 08</span>
+          <button class="nav-button" id="guide-button" type="button">Field guide <span aria-hidden="true">↗</span></button>
+        </div>
+      </header>
+
+      <section class="intro" id="home" aria-labelledby="page-title">
+        <div class="intro-copy">
+          <p class="eyebrow"><span class="eyebrow-line"></span> THE LUMEN CAVERN · EXPEDITION 01</p>
+          <h1 id="page-title">Geode <span>Interferometer</span></h1>
+          <p class="subtitle">Follow the light. Find the frequency.</p>
+        </div>
+        <div class="signal-readout" aria-label="Signal status">
+          <span class="readout-label">CAVERN SIGNAL</span>
+          <span class="signal-value"><span class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> <span id="signal-status">AWAITING ENTRY</span></span>
+        </div>
+      </section>
+
+      <section class="game-panel" id="play" aria-label="Game area">
+        <div class="game-toolbar">
+          <div class="toolbar-location"><span class="location-icon" aria-hidden="true">⌖</span> LOWER CRYSTAL CHAMBER <span class="toolbar-divider">/</span> <span class="toolbar-muted">SECTOR 04</span></div>
+          <div class="run-status"><span class="live-dot" id="run-dot"></span><span id="run-status-text">SYSTEMS STANDBY</span></div>
+        </div>
+
+        <div class="stats-bar" aria-label="Expedition status">
+          <div class="stat-block">
+            <span class="stat-label">RESONANCE</span>
+            <span class="stat-value"><span id="shard-count">00</span><span class="stat-divider">/</span><span class="stat-total">06</span></span>
+          </div>
+          <div class="resonance-track" role="progressbar" aria-label="Resonance shards collected" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0">
+            <div class="resonance-fill" id="resonance-fill"></div>
+            <div class="track-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="stat-block stat-time">
+            <span class="stat-label">ELAPSED</span>
+            <span class="stat-value" id="elapsed-time">00:00</span>
+          </div>
+          <button class="reset-button" id="reset-button" type="button" aria-label="Restart expedition" title="Restart expedition">↻</button>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" aria-label="Crystalline cave game. Move the luminous probe to collect six resonance shards." tabindex="0"></canvas>
+          <div class="canvas-overlay" id="start-overlay">
+            <div class="overlay-card">
+              <span class="overlay-kicker"><span class="live-dot"></span> AN UNMAPPED SIGNAL</span>
+              <h2>Something is<br><span>resonating below.</span></h2>
+              <p>Guide your probe through the cavern. Gather six echo shards to bring the geode into harmony.</p>
+              <button class="primary-button" id="start-button" type="button">
+                <span>Begin expedition</span><span class="button-arrow" aria-hidden="true">→</span>
+              </button>
+              <span class="control-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> OR ARROW KEYS <span class="hint-divider">·</span> MOVE POINTER TO STEER</span>
+            </div>
+            <div class="overlay-coordinate">DEPTH 1,240 M <span>·</span> TEMP 4.2°C</div>
+          </div>
+          <div class="canvas-overlay is-hidden" id="complete-overlay" aria-live="polite">
+            <div class="overlay-card complete-card">
+              <span class="overlay-kicker"><span class="live-dot"></span> FREQUENCY ALIGNED</span>
+              <h2>The geode is<br><span>singing.</span></h2>
+              <p>All six echo shards are in phase. The cavern has a new story to tell.</p>
+              <button class="primary-button" id="play-again-button" type="button">
+                <span>Explore again</span><span class="button-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+            <div class="overlay-coordinate">SIGNAL STABILIZED <span>·</span> EXPEDITION COMPLETE</div>
+          </div>
+          <div class="canvas-caption"><span><span class="caption-dot"></span> LIVE CAVERN FEED</span><span>OPTICAL ARRAY <span class="caption-separator">·</span> 24 FPS</span></div>
+        </div>
+        <footer class="game-footer">
+          <span><span class="footer-spark">✳</span> A FIELDWORKS INTERACTIVE</span>
+          <span>LISTEN CLOSELY. THE STONE REMEMBERS.</span>
+        </footer>
+      </section>
+      <p class="page-note">A quiet place for curious minds <span>✦</span></p>
+    </main>
+
+    <dialog class="guide-dialog" id="guide-dialog" aria-labelledby="guide-title">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Close field guide">×</button>
+      </form>
+      <p class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION NOTES</p>
+      <h2 id="guide-title">Field guide</h2>
+      <p class="guide-intro">The cavern is quiet, but its crystals are alive with a faint, scattered signal.</p>
+      <div class="guide-step"><span class="step-number">01</span><div><strong>Steer your probe</strong><p>Move your pointer over the cave, or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys.</p></div></div>
+      <div class="guide-step"><span class="step-number">02</span><div><strong>Find the echo shards</strong><p>Follow the little glimmers and drift close to collect them.</p></div></div>
+      <div class="guide-step"><span class="step-number">03</span><div><strong>Bring the geode into phase</strong><p>Gather all six shards. There is no rush—take your time exploring.</p></div></div>
+      <form method="dialog"><button class="guide-done">Back to the cavern <span aria-hidden="true">→</span></button></form>
+    </dialog>
+  </body>
+</html>
